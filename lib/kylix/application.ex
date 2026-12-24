@@ -27,12 +27,12 @@ defmodule Kylix.Application do
   end
 
   defp load_validators(validators_dir) do
-    if Mix.env() == :test or not File.dir?(validators_dir) do
-      []
-    else
+    if File.dir?(validators_dir) do
       Path.join(validators_dir, "*.pub")
       |> Path.wildcard()
       |> Enum.map(&Path.basename(&1, ".pub"))
+    else
+      []
     end
   end
 
