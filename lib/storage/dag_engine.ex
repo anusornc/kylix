@@ -66,7 +66,11 @@ defmodule Kylix.Storage.DAGEngine do
         {:reply, {:error, :id_collision}, state}
       else
         insert_node(node_id, data)
-        Logger.info("After insert, node #{node_id} data: #{inspect(:ets.lookup(@table, node_id))}")
+
+        Logger.info(
+          "After insert, node #{node_id} data: #{inspect(:ets.lookup(@table, node_id))}"
+        )
+
         {:reply, :ok, state}
       end
     end
