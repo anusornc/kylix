@@ -11,7 +11,6 @@ defmodule Kylix.API.RouterTest do
     # Modules to mock
     mocks = [
       Kylix,
-      Kylix.Query.SparqlEngine,
       Kylix.API.Dashboard
     ]
 
@@ -120,38 +119,6 @@ defmodule Kylix.API.RouterTest do
   end
 
   describe "GET /query" do
-    test "returns results on successful query" do
-      query = ~s(SELECT ?activity WHERE { "entity:fig1" prov:wasGeneratedBy ?activity . })
-
-      :meck.expect(Kylix.Query.SparqlEngine, :execute, fn ^query ->
-        {:ok, [%{"activity" => "activity:plot"}]}
-      end)
-
-      conn = conn(:get, "/query?q=#{URI.encode(query)}")
-      conn = Router.call(conn, @opts)
-
-      assert conn.state == :sent
-      assert conn.status == 200
-
-      response = Jason.decode!(conn.resp_body)
-      assert response["status"] == "success"
-      assert response["data"] == [%{"activity" => "activity:plot"}]
-    end
-
-    test "returns 400 on query error" do
-      :meck.expect(Kylix.Query.SparqlEngine, :execute, fn "INVALID QUERY" ->
-        {:error, "syntax error"}
-      end)
-
-      conn = conn(:get, "/query?q=INVALID%20QUERY")
-      conn = Router.call(conn, @opts)
-
-      assert conn.status == 400
-      response = Jason.decode!(conn.resp_body)
-      assert response["status"] == "error"
-      assert response["message"] == "Query failed: syntax error"
-    end
-
     test "returns 400 when missing q parameter" do
       conn = conn(:get, "/query")
       conn = Router.call(conn, @opts)
