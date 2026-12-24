@@ -1,3 +1,18 @@
+# Boot roster is file-backed from config/validators/*.pub, and that
+# directory is gitignored. Plant a dummy integration_validator.pub when a
+# local one is missing so a fresh clone can run the suite with no keys.
+validators_dir = Application.get_env(:kylix, :validators_dir, "config/validators")
+boot_validator_pub = Path.join(validators_dir, "integration_validator.pub")
+
+boot_validator_fixture =
+  Path.expand("fixtures/validators/integration_validator.pub", __DIR__)
+
+File.mkdir_p!(validators_dir)
+
+unless File.exists?(boot_validator_pub) do
+  File.cp!(boot_validator_fixture, boot_validator_pub)
+end
+
 ExUnit.start()
 {:ok, _} = Application.ensure_all_started(:kylix)
 
