@@ -1,0 +1,4 @@
+KYLIX TEST FIXTURE
+This file is a dummy boot-roster public key for ExUnit.
+It is not a real key and is not a secret.
+The boot roster uses the filename; tests generate their own attester keys.

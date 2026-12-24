@@ -21,4 +21,8 @@ Kylix aims to provide a scalable, semantic blockchain for tracking provenance in
 
 ## Tests
 ```bash
-mix test
+mix deps.get
+MIX_ENV=test mix test
+```
+
+The suite needs a boot validator named `integration_validator`. `config/validators/` is gitignored, so `test/test_helper.exs` copies the dummy fixture `test/fixtures/validators/integration_validator.pub` into place when a local file is missing. No real keys are required to run tests.
