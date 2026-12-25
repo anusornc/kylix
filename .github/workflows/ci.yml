@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: mix test
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          elixir-version: "1.18"
+          otp-version: "27"
+
+      - name: Cache deps and _build
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps
+            _build
+          key: ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}-${{ hashFiles('.github/workflows/ci.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-mix-${{ hashFiles('mix.lock') }}-
+            ${{ runner.os }}-mix-
+
+      - name: mix deps.get
+        run: mix deps.get
+
+      - name: mix compile --warnings-as-errors
+        run: mix compile --warnings-as-errors
+
+      - name: mix format --check-formatted
+        run: mix format --check-formatted
+
+      - name: mix test
+        run: mix test
