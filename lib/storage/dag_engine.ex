@@ -12,13 +12,7 @@ defmodule Kylix.Storage.DAGEngine do
     GenServer.start_link(__MODULE__, [], name: __MODULE__)
   end
 
-  # เพิ่มโหนดใหม่เข้าไปในกราฟ โดยระบุ node_id และข้อมูล
   def store(data), do: GenServer.call(__MODULE__, {:store, data})
-
-  def add_node(node_id, data), do: GenServer.call(__MODULE__, {:add_node, node_id, data})
-
-  def add_edge(from_id, to_id, label),
-    do: GenServer.call(__MODULE__, {:add_edge, from_id, to_id, label})
 
   def query(pattern), do: GenServer.call(__MODULE__, {:query, pattern})
 
@@ -50,39 +44,6 @@ defmodule Kylix.Storage.DAGEngine do
         insert_node(id, data)
         {:reply, {:ok, id}, state}
       end
-    end
-  end
-
-  @impl true
-  def handle_call({:add_node, node_id, data}, _from, state) do
-    require Logger
-    Logger.info("Adding node #{node_id} with data: #{inspect(data)}")
-
-    unless is_map(data) do
-      Logger.error("Data for node #{node_id} is not a map: #{inspect(data)}")
-      {:reply, {:error, :invalid_data}, state}
-    else
-      if :ets.member(@table, node_id) do
-        {:reply, {:error, :id_collision}, state}
-      else
-        insert_node(node_id, data)
-
-        Logger.info(
-          "After insert, node #{node_id} data: #{inspect(:ets.lookup(@table, node_id))}"
-        )
-
-        {:reply, :ok, state}
-      end
-    end
-  end
-
-  @impl true
-  def handle_call({:add_edge, from_id, to_id, label}, _from, state) do
-    if :ets.member(@table, from_id) and :ets.member(@table, to_id) do
-      :ets.insert(@edge_table, {{from_id, to_id}, label})
-      {:reply, :ok, state}
-    else
-      {:reply, {:error, :node_not_found}, state}
     end
   end
 
