@@ -17,7 +17,7 @@ flowchart LR
   Storage --> Disk["Kylix.Storage.PersistentDAGEngine"]
 ```
 
-1. `Kylix.API.Router` parses JSON on `POST /transactions` and the `q` parameter on `GET /query`. `GET /validators`, `POST /validators`, and `GET /` (HTML dashboard) are also routed here.
+1. `Kylix.API.Router` parses JSON on `POST /transactions` and `POST /validators`, and reads the `q` parameter on `GET /query`. `GET /validators` and `GET /` (HTML dashboard) are also routed here. A body that is not valid JSON on those POST routes returns HTTP 400 with `{"status":"error","message":"Malformed JSON"}`.
 2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and a small PROV-O shape check for `prov:wasGeneratedBy` and `prov:wasAttributedTo`).
 3. `Kylix.Auth.SignatureVerifier` hashes `subject|predicate|object|validator_id` with SHA-256 and verifies the RSA signature against the validator public key held in server state.
 4. On success the server calls `Kylix.Storage.store/1` with the statement plus validator, signature, timestamp, and hash.

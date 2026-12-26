@@ -30,7 +30,7 @@ mix test
 mix test --cover
 ```
 
-`mix test --cover` fails when total coverage is below the threshold in `mix.exs` (currently 90%). Measured coverage on `main` was 90.93%.
+`mix test --cover` fails when total coverage is below the threshold in `mix.exs` (currently 90%). Measured coverage after rebasing onto `main` (`3291c1b`) was 91.01%.
 
 ## Pull requests
 

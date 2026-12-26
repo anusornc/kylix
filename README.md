@@ -49,6 +49,18 @@ On a node whose disk store does not already contain that statement, the response
 {"message":"Transaction failed: invalid_signature","status":"error"}
 ```
 
+Malformed JSON on `POST /transactions` or `POST /validators` also returns HTTP 400:
+
+```bash
+curl -sS -X POST http://localhost:4000/transactions \
+  -H 'content-type: application/json' \
+  -d '{not json'
+```
+
+```json
+{"message":"Malformed JSON","status":"error"}
+```
+
 On a fresh node, a lineage query returns an empty result list:
 
 ```bash
