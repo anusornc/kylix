@@ -3,12 +3,15 @@ defmodule Kylix.BlockchainServerTest do
   alias Kylix.BlockchainServer
   import Kylix.Auth.SignatureVerifier
 
-  setup do
-    Kylix.Test.App.restart()
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
 
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("attester1", public_key)
-    attester2 = Kylix.Test.Attester.seed("attester2", public_key)
+  setup do
+    App.restart()
+
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("attester1", public_key)
+    attester2 = Attester.seed("attester2", public_key)
 
     {:ok,
      private_key: private_key, public_key: public_key, attester: attester, attester2: attester2}

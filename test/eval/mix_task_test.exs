@@ -2,8 +2,11 @@ defmodule Mix.Tasks.Eval.KylixTest do
   use ExUnit.Case
   import ExUnit.CaptureIO
 
+  alias Kylix.Test.App
+  alias Mix.Tasks.Eval.Kylix, as: EvalKylix
+
   setup do
-    Kylix.Test.App.restart()
+    App.restart()
   end
 
   test "mix eval.kylix emits the correctness table" do
@@ -11,7 +14,7 @@ defmodule Mix.Tasks.Eval.KylixTest do
 
     output =
       capture_io(fn ->
-        send(parent, {:run, Mix.Tasks.Eval.Kylix.run([])})
+        send(parent, {:run, EvalKylix.run([])})
       end)
 
     assert_received {:run, :ok}

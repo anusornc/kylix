@@ -1,4 +1,6 @@
 defmodule Kylix.Storage.PersistentDAGEngine do
+  @moduledoc false
+
   use GenServer
   require Logger
 
@@ -113,15 +115,15 @@ defmodule Kylix.Storage.PersistentDAGEngine do
 
   @impl true
   def handle_call({:store, data}, _from, state) do
-    unless is_map(data) do
-      {:reply, {:error, :invalid_data}, state}
-    else
+    if is_map(data) do
       id = Kylix.Storage.unused_id(Map.keys(state.nodes))
 
       case write_node(id, data, state) do
         {:ok, new_state} -> {:reply, {:ok, id}, new_state}
         {:error, reason} -> {:reply, {:error, reason}, state}
       end
+    else
+      {:reply, {:error, :invalid_data}, state}
     end
   end
 

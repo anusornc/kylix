@@ -3,11 +3,16 @@ defmodule Kylix.Eval.Fig1GeneratedByTest do
 
   alias Kylix.Query.SparqlEngine
 
-  setup do
-    Kylix.Test.App.restart()
+  alias Kylix.Eval.Fig1
+  alias Kylix.Eval.Suite
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
 
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("fig1_attester", public_key)
+  setup do
+    App.restart()
+
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("fig1_attester", public_key)
 
     {:ok, private_key: private_key, attester: attester}
   end
@@ -16,10 +21,10 @@ defmodule Kylix.Eval.Fig1GeneratedByTest do
     private_key: private_key,
     attester: attester
   } do
-    assert {:ok, 15} = Kylix.Eval.Fig1.record(validator_id: attester, private_key: private_key)
+    assert {:ok, 15} = Fig1.record(validator_id: attester, private_key: private_key)
 
-    query = Kylix.Eval.Suite.query("generated-by")
-    expected = Kylix.Eval.Suite.expected("generated-by")
+    query = Suite.query("generated-by")
+    expected = Suite.expected("generated-by")
 
     assert {:ok, results} = SparqlEngine.execute(query)
     assert results == expected

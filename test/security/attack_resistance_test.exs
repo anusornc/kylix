@@ -2,8 +2,11 @@ defmodule Kylix.Security.AttackResistanceTest do
   use ExUnit.Case
   import Kylix.Auth.SignatureVerifier
 
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
+
   setup do
-    Kylix.Test.App.restart()
+    App.restart()
 
     server = Process.whereis(Kylix.BlockchainServer)
 
@@ -11,9 +14,9 @@ defmodule Kylix.Security.AttackResistanceTest do
       {:ok, _server} = start_supervised(Kylix.BlockchainServer)
     end
 
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("attester1", public_key)
-    attester2 = Kylix.Test.Attester.seed("attester2", public_key)
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("attester1", public_key)
+    attester2 = Attester.seed("attester2", public_key)
 
     {:ok,
      %{

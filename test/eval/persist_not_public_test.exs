@@ -3,8 +3,13 @@ defmodule Kylix.Eval.PersistNotPublicTest do
 
   alias Kylix.Query.SparqlEngine
 
+  alias Kylix.Eval.Fig1
+  alias Kylix.Eval.Suite
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
+
   setup do
-    Kylix.Test.App.restart()
+    App.restart()
   end
 
   test "accept counter is not a production reset" do
@@ -77,13 +82,13 @@ defmodule Kylix.Eval.PersistNotPublicTest do
   end
 
   test "fig1 generated-by matches at execute/1 after isolating persist by restart", %{} do
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("fig1_restart_attester", public_key)
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("fig1_restart_attester", public_key)
 
-    assert {:ok, 15} = Kylix.Eval.Fig1.record(validator_id: attester, private_key: private_key)
+    assert {:ok, 15} = Fig1.record(validator_id: attester, private_key: private_key)
 
-    query = Kylix.Eval.Suite.query("generated-by")
-    expected = Kylix.Eval.Suite.expected("generated-by")
+    query = Suite.query("generated-by")
+    expected = Suite.expected("generated-by")
 
     assert {:ok, results} = SparqlEngine.execute(query)
     assert results == expected

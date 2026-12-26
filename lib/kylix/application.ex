@@ -1,4 +1,8 @@
 defmodule Kylix.Application do
+  @moduledoc """
+  OTP application callback for Kylix.
+  """
+
   use Application
 
   def start(_type, _args) do
@@ -30,6 +34,7 @@ defmodule Kylix.Application do
     if File.dir?(validators_dir) do
       Path.join(validators_dir, "*.pub")
       |> Path.wildcard()
+      |> Enum.filter(&File.regular?/1)
       |> Enum.map(&Path.basename(&1, ".pub"))
     else
       []
@@ -40,7 +45,7 @@ defmodule Kylix.Application do
     [
       persist_child(config),
       {Kylix.BlockchainServer, [validators: validators, config_dir: config.validators_dir]},
-      if Mix.env() != :test do
+      if Application.get_env(:kylix, :start_api_server, true) do
         {Kylix.API.Server, [port: config.api_port]}
       end
     ]

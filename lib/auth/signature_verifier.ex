@@ -49,7 +49,9 @@ defmodule Kylix.Auth.SignatureVerifier do
   def load_public_keys(config_dir) do
     config_dir
     |> File.ls!()
-    |> Enum.filter(&String.ends_with?(&1, ".pub"))
+    |> Enum.filter(fn file ->
+      String.ends_with?(file, ".pub") and File.regular?(Path.join(config_dir, file))
+    end)
     |> Task.async_stream(fn file ->
       validator_id = Path.rootname(file)
       key_data = File.read!(Path.join(config_dir, file))
@@ -68,7 +70,7 @@ defmodule Kylix.Auth.SignatureVerifier do
   - {:error, reason} on failure
   """
   def generate_test_key_pair do
-    {public_key, private_key} = :crypto.generate_key(:rsa, {2048, 65537})
+    {public_key, private_key} = :crypto.generate_key(:rsa, {2048, 65_537})
     {:ok, {public_key, private_key}}
   end
 
