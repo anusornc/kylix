@@ -4,9 +4,8 @@ defmodule Kylix.Storage.DAGEngine do
   # GenServer สำหรับจัดการกราฟแบบ DAG (Directed Acyclic Graph)
   use GenServer
 
-  # ชื่อตารางสำหรับเก็บโหนดและเส้นเชื่อม
+  # ชื่อตารางสำหรับเก็บโหนด
   @table :dag_nodes
-  @edge_table :dag_edges
 
   # เริ่มต้น GenServer สำหรับ DAG Engine
   @spec start_link(keyword()) :: {:ok, pid()} | {:error, term()}
@@ -20,9 +19,8 @@ defmodule Kylix.Storage.DAGEngine do
 
   @impl true
   def init(_args) do
-    # สร้างตาราง ets สำหรับโหนดและขอบ
+    # สร้างตาราง ets สำหรับโหนด
     :ets.new(@table, [:set, :named_table, :protected])
-    :ets.new(@edge_table, [:bag, :named_table, :protected])
 
     # Add indexes for common query patterns
     :ets.new(:subject_index, [:bag, :named_table, :protected])
@@ -113,15 +111,9 @@ defmodule Kylix.Storage.DAGEngine do
 
     Logger.info("Matched nodes: #{inspect(matches)}")
 
-    # Build the result tuples with edges
     results =
       Enum.map(matches, fn {node_id, data} ->
-        # Find all edges where this node is the source
-        edges =
-          :ets.match_object(@edge_table, {{node_id, :_}, :_})
-          |> Enum.map(fn {{from, to}, label} -> {from, to, label} end)
-
-        {node_id, data, edges}
+        {node_id, data, []}
       end)
 
     Logger.info("Query results: #{inspect(results)}")
@@ -147,7 +139,6 @@ defmodule Kylix.Storage.DAGEngine do
   @impl true
   def terminate(_reason, _state) do
     :ets.delete(@table)
-    :ets.delete(@edge_table)
     :ets.delete(:subject_index)
     :ets.delete(:predicate_index)
     :ets.delete(:object_index)

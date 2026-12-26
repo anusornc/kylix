@@ -65,20 +65,47 @@ defmodule Kylix.Eval.PersistNotPublicTest do
 
   test "persist seam has no add_node or add_edge mutate" do
     assert Code.ensure_loaded?(Kylix.Storage)
-    refute function_exported?(Kylix.Storage, :add_node, 2)
-    refute function_exported?(Kylix.Storage, :add_edge, 3)
+    refute_mutate_exports(Kylix.Storage)
   end
 
   test "memory adapter has no add_node or add_edge mutate" do
     assert Code.ensure_loaded?(Kylix.Storage.DAGEngine)
-    refute function_exported?(Kylix.Storage.DAGEngine, :add_node, 2)
-    refute function_exported?(Kylix.Storage.DAGEngine, :add_edge, 3)
+    refute_mutate_exports(Kylix.Storage.DAGEngine)
   end
 
   test "disk adapter has no add_node or add_edge mutate" do
     assert Code.ensure_loaded?(Kylix.Storage.PersistentDAGEngine)
-    refute function_exported?(Kylix.Storage.PersistentDAGEngine, :add_node, 2)
-    refute function_exported?(Kylix.Storage.PersistentDAGEngine, :add_edge, 3)
+    refute_mutate_exports(Kylix.Storage.PersistentDAGEngine)
+  end
+
+  test "disk adapter has no checkpoint" do
+    assert Code.ensure_loaded?(Kylix.Storage.PersistentDAGEngine)
+    refute function_exported?(Kylix.Storage.PersistentDAGEngine, :checkpoint, 1)
+  end
+
+  test "raw add_node call no longer succeeds on the memory adapter" do
+    refute_raw_call(
+      Kylix.Storage.DAGEngine,
+      {:add_node, "chosen", %{subject: "s", predicate: "p", object: "o"}}
+    )
+  end
+
+  test "raw add_edge call no longer succeeds on the memory adapter" do
+    refute_raw_call(Kylix.Storage.DAGEngine, {:add_edge, "from", "to", "label"})
+  end
+
+  test "raw add_node call no longer succeeds on the disk adapter" do
+    start_disk_adapter!()
+
+    refute_raw_call(
+      Kylix.Storage.PersistentDAGEngine,
+      {:add_node, "chosen", %{subject: "s", predicate: "p", object: "o"}}
+    )
+  end
+
+  test "raw add_edge call no longer succeeds on the disk adapter" do
+    start_disk_adapter!()
+    refute_raw_call(Kylix.Storage.PersistentDAGEngine, {:add_edge, "from", "to", "label"})
   end
 
   test "fig1 generated-by matches at execute/1 after isolating persist by restart", %{} do
@@ -92,5 +119,34 @@ defmodule Kylix.Eval.PersistNotPublicTest do
 
     assert {:ok, results} = SparqlEngine.execute(query)
     assert results == expected
+  end
+
+  defp refute_mutate_exports(module) do
+    for arity <- 0..5 do
+      refute function_exported?(module, :add_node, arity)
+      refute function_exported?(module, :add_edge, arity)
+    end
+  end
+
+  defp start_disk_adapter! do
+    tmp = Path.join(System.tmp_dir!(), "kylix-disk-mutate-#{System.unique_integer([:positive])}")
+    File.mkdir_p!(tmp)
+
+    on_exit(fn ->
+      File.rm_rf!(tmp)
+    end)
+
+    start_supervised!({Kylix.Storage.PersistentDAGEngine, [db_path: tmp]})
+  end
+
+  defp refute_raw_call(server, message) do
+    result =
+      try do
+        GenServer.call(server, message, 100)
+      catch
+        :exit, reason -> {:exit, reason}
+      end
+
+    refute match?({:ok, _}, result)
   end
 end
