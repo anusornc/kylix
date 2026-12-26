@@ -32,10 +32,6 @@ defmodule Kylix.MixProject do
       {:jason, "~> 1.4"},
       # use for api server
       {:plug_cowboy, "~> 2.6"},
-      # use for rdf graph
-      {:rdf, "~> 2.0"},
-      # use for sparql
-      {:sparql, "~> 0.3.10"},
       # use for encryption
       {:ex_crypto, "~> 0.10"},
       # use for monitoring
