@@ -58,6 +58,24 @@ defmodule Kylix.Eval.PersistNotPublicTest do
     refute function_exported?(Kylix.Storage.DAGEngine, :get_all_nodes, 0)
   end
 
+  test "persist seam has no add_node or add_edge mutate" do
+    assert Code.ensure_loaded?(Kylix.Storage)
+    refute function_exported?(Kylix.Storage, :add_node, 2)
+    refute function_exported?(Kylix.Storage, :add_edge, 3)
+  end
+
+  test "memory adapter has no add_node or add_edge mutate" do
+    assert Code.ensure_loaded?(Kylix.Storage.DAGEngine)
+    refute function_exported?(Kylix.Storage.DAGEngine, :add_node, 2)
+    refute function_exported?(Kylix.Storage.DAGEngine, :add_edge, 3)
+  end
+
+  test "disk adapter has no add_node or add_edge mutate" do
+    assert Code.ensure_loaded?(Kylix.Storage.PersistentDAGEngine)
+    refute function_exported?(Kylix.Storage.PersistentDAGEngine, :add_node, 2)
+    refute function_exported?(Kylix.Storage.PersistentDAGEngine, :add_edge, 3)
+  end
+
   test "fig1 generated-by matches at execute/1 after isolating persist by restart", %{} do
     {public_key, private_key} = Kylix.Test.Attester.generate_keys()
     attester = Kylix.Test.Attester.seed("fig1_restart_attester", public_key)

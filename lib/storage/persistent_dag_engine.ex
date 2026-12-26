@@ -14,11 +14,6 @@ defmodule Kylix.Storage.PersistentDAGEngine do
 
   def store(data), do: GenServer.call(__MODULE__, {:store, data})
 
-  def add_node(node_id, data), do: GenServer.call(__MODULE__, {:add_node, node_id, data})
-
-  def add_edge(from_id, to_id, label),
-    do: GenServer.call(__MODULE__, {:add_edge, from_id, to_id, label})
-
   def query(pattern), do: GenServer.call(__MODULE__, {:query, pattern})
 
   @impl true
@@ -127,47 +122,6 @@ defmodule Kylix.Storage.PersistentDAGEngine do
         {:ok, new_state} -> {:reply, {:ok, id}, new_state}
         {:error, reason} -> {:reply, {:error, reason}, state}
       end
-    end
-  end
-
-  @impl true
-  def handle_call({:add_node, node_id, data}, _from, state) do
-    Logger.info("Adding node #{node_id} with data: #{inspect(data)}")
-
-    unless is_map(data) do
-      Logger.error("Data for node #{node_id} is not a map: #{inspect(data)}")
-      {:reply, {:error, :invalid_data}, state}
-    else
-      case write_node(node_id, data, state) do
-        {:ok, new_state} -> {:reply, :ok, new_state}
-        {:error, reason} -> {:reply, {:error, reason}, state}
-      end
-    end
-  end
-
-  @impl true
-  def handle_call({:add_edge, from_id, to_id, label}, _from, state) do
-    if Map.has_key?(state.nodes, from_id) and Map.has_key?(state.nodes, to_id) do
-      edge_data = {from_id, to_id, label}
-      edge_id = "#{from_id}_#{to_id}"
-      edge_path = Path.join([state.db_path, @edges_dir, "#{edge_id}.bin"])
-
-      serialized_edge = :erlang.term_to_binary(edge_data)
-      :ok = File.write!(edge_path, serialized_edge)
-
-      edges_from = Map.get(state.edges, from_id, [])
-      new_metadata = %{state.metadata | edge_count: state.metadata.edge_count + 1}
-      save_metadata(state.db_path, new_metadata)
-
-      new_state = %{
-        state
-        | metadata: new_metadata,
-          edges: Map.put(state.edges, from_id, [{to_id, label} | edges_from])
-      }
-
-      {:reply, :ok, new_state}
-    else
-      {:reply, {:error, :node_not_found}, state}
     end
   end
 
