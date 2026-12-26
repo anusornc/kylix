@@ -2,6 +2,9 @@ defmodule Kylix.API.Router do
   use Plug.Router
   require Logger
 
+  alias Kylix.API.Dashboard
+  alias Kylix.Query.SparqlEngine
+
   plug(Plug.Logger, log: :debug)
   plug(:match)
   plug(Plug.Parsers, parsers: [:json], pass: ["application/json"], json_decoder: Jason)
@@ -41,7 +44,7 @@ defmodule Kylix.API.Router do
     if query_string do
       Logger.info("Executing query: #{query_string}")
 
-      case Kylix.Query.SparqlEngine.execute(query_string) do
+      case SparqlEngine.execute(query_string) do
         {:ok, results} ->
           send_json_resp(conn, 200, %{status: "success", data: results})
 
@@ -84,7 +87,7 @@ defmodule Kylix.API.Router do
   get "/" do
     conn
     |> put_resp_content_type("text/html")
-    |> send_resp(200, Kylix.API.Dashboard.render())
+    |> send_resp(200, Dashboard.render())
   end
 
   # Pattern match for all unmatched routes

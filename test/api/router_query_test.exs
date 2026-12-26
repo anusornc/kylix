@@ -4,21 +4,26 @@ defmodule Kylix.API.RouterQueryTest do
 
   alias Kylix.API.Router
 
+  alias Kylix.Eval.Fig1
+  alias Kylix.Eval.Suite
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
+
   @opts Router.init([])
 
   setup do
-    Kylix.Test.App.restart()
+    App.restart()
 
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("fig1_attester", public_key)
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("fig1_attester", public_key)
 
-    assert {:ok, 15} = Kylix.Eval.Fig1.record(validator_id: attester, private_key: private_key)
+    assert {:ok, 15} = Fig1.record(validator_id: attester, private_key: private_key)
     :ok
   end
 
   test "GET /query generated-by matches eval/expected after Fig1" do
-    query = Kylix.Eval.Suite.query("generated-by")
-    expected = Kylix.Eval.Suite.expected("generated-by")
+    query = Suite.query("generated-by")
+    expected = Suite.expected("generated-by")
 
     conn = conn(:get, "/query?" <> URI.encode_query(%{"q" => query}))
     conn = Router.call(conn, @opts)

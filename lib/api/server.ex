@@ -1,4 +1,8 @@
 defmodule Kylix.API.Server do
+  @moduledoc """
+  HTTP server for the Kylix API.
+  """
+
   use GenServer
   require Logger
 
@@ -23,7 +27,7 @@ defmodule Kylix.API.Server do
     {:ok, %{port: port}}
   end
 
-  def stop() do
+  def stop do
     Plug.Cowboy.shutdown(Kylix.API.Router.HTTP)
   end
 end

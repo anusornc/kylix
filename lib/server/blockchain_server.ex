@@ -1,6 +1,12 @@
 defmodule Kylix.BlockchainServer do
+  @moduledoc """
+  Accepts signed transactions and manages the validator roster.
+  """
+
   use GenServer
   require Logger
+
+  alias Kylix.Auth.SignatureVerifier
 
   @config_dir "config/validators"
 
@@ -28,7 +34,7 @@ defmodule Kylix.BlockchainServer do
   # Get the list of current validators in the blockchain
   # Returns a list of validator identifiers
   @spec get_validators() :: [String.t()]
-  def get_validators() do
+  def get_validators do
     GenServer.call(__MODULE__, :get_validators)
   end
 
@@ -86,7 +92,7 @@ defmodule Kylix.BlockchainServer do
 
     File.mkdir_p!(config_dir)
 
-    public_keys = Kylix.Auth.SignatureVerifier.load_public_keys(config_dir)
+    public_keys = SignatureVerifier.load_public_keys(config_dir)
 
     {:ok,
      %{
@@ -99,61 +105,61 @@ defmodule Kylix.BlockchainServer do
 
   # Shared implementation for adding transactions
   defp do_add_transaction(s, p, o, validator_id, signature, state) do
-    if !MapSet.member?(state.validator_set, validator_id) do
-      {{:error, :unknown_validator}, state}
+    if MapSet.member?(state.validator_set, validator_id) do
+      validate_and_accept_transaction(s, p, o, validator_id, signature, state)
     else
-      # Validate RDF structure
-      case validate_rdf_triple(s, p, o) do
-        {:error, reason} ->
-          {{:error, reason}, state}
+      {{:error, :unknown_validator}, state}
+    end
+  end
 
-        :ok ->
-          # Validate data size to prevent DOS attacks
-          if exceeds_max_size?(s, p, o) do
-            {{:error, :data_too_large}, state}
-          else
-            # Check for duplicate transactions - using direct access to storage
-            # rather than making a recursive call
-            duplicate = check_duplicate_direct(s, p, o)
+  defp validate_and_accept_transaction(s, p, o, validator_id, signature, state) do
+    with :ok <- validate_rdf_triple(s, p, o),
+         :ok <- validate_transaction_size(s, p, o),
+         :ok <- validate_not_duplicate(s, p, o),
+         :ok <- validate_prov_o_relationship(s, p, o) do
+      verify_and_accept_transaction(s, p, o, validator_id, signature, state)
+    else
+      {:error, reason} -> {{:error, reason}, state}
+    end
+  end
 
-            if duplicate do
-              # Always return duplicate_transaction error regardless of test/prod mode
-              {{:error, :duplicate_transaction}, state}
-            else
-              # Check for PROV-O relationship validity if applicable
-              case validate_prov_o_relationship(s, p, o) do
-                {:error, reason} ->
-                  {{:error, reason}, state}
+  defp validate_transaction_size(s, p, o) do
+    if exceeds_max_size?(s, p, o) do
+      {:error, :data_too_large}
+    else
+      :ok
+    end
+  end
 
-                :ok ->
-                  timestamp = DateTime.utc_now()
-                  public_key = public_key_for(validator_id, state)
-                  tx_hash = Kylix.Auth.SignatureVerifier.hash_transaction(s, p, o, validator_id)
+  defp validate_not_duplicate(s, p, o) do
+    if check_duplicate_direct(s, p, o) do
+      {:error, :duplicate_transaction}
+    else
+      :ok
+    end
+  end
 
-                  case Kylix.Auth.SignatureVerifier.verify(tx_hash, signature, public_key) do
-                    :ok ->
-                      accept_verified_transaction(
-                        s,
-                        p,
-                        o,
-                        validator_id,
-                        signature,
-                        timestamp,
-                        tx_hash,
-                        state
-                      )
+  defp verify_and_accept_transaction(s, p, o, validator_id, signature, state) do
+    timestamp = DateTime.utc_now()
+    public_key = public_key_for(validator_id, state)
+    tx_hash = SignatureVerifier.hash_transaction(s, p, o, validator_id)
 
-                    {:error, reason} ->
-                      Logger.warning(
-                        "Invalid signature from validator #{validator_id}: #{reason}"
-                      )
+    case SignatureVerifier.verify(tx_hash, signature, public_key) do
+      :ok ->
+        accept_verified_transaction(
+          s,
+          p,
+          o,
+          validator_id,
+          signature,
+          timestamp,
+          tx_hash,
+          state
+        )
 
-                      {{:error, :invalid_signature}, state}
-                  end
-              end
-            end
-          end
-      end
+      {:error, reason} ->
+        Logger.warning("Invalid signature from validator #{validator_id}: #{reason}")
+        {{:error, :invalid_signature}, state}
     end
   end
 

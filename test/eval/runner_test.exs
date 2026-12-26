@@ -2,11 +2,15 @@ defmodule Kylix.Eval.RunnerTest do
   use ExUnit.Case
   import ExUnit.CaptureIO
 
-  setup do
-    Kylix.Test.App.restart()
+  alias Kylix.Eval.Runner
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
 
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("fig1_attester", public_key)
+  setup do
+    App.restart()
+
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("fig1_attester", public_key)
 
     {:ok, private_key: private_key, attester: attester}
   end
@@ -59,7 +63,7 @@ defmodule Kylix.Eval.RunnerTest do
       capture_io(fn ->
         send(
           parent,
-          {:run, Kylix.Eval.Runner.run(validator_id: attester, private_key: private_key)}
+          {:run, Runner.run(validator_id: attester, private_key: private_key)}
         )
       end)
 

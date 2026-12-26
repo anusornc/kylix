@@ -14,6 +14,9 @@ defmodule Mix.Tasks.Eval.Kylix do
   (`MIX_ENV=test`).
   """
 
+  alias Kylix.Auth.SignatureVerifier
+  alias Kylix.Eval.Runner
+
   @impl Mix.Task
   def run(_args) do
     unless Mix.env() == :test do
@@ -25,11 +28,11 @@ defmodule Mix.Tasks.Eval.Kylix do
     _ = Application.stop(:kylix)
     {:ok, _} = Application.ensure_all_started(:kylix)
 
-    {:ok, {public_key, private_key}} = Kylix.Auth.SignatureVerifier.generate_test_key_pair()
+    {:ok, {public_key, private_key}} = SignatureVerifier.generate_test_key_pair()
     {:ok, attester} = Kylix.add_validator("fig1_attester", public_key, "integration_validator")
 
     result =
-      case Kylix.Eval.Runner.run(validator_id: attester, private_key: private_key) do
+      case Runner.run(validator_id: attester, private_key: private_key) do
         {:ok, _rows} -> :ok
         {:error, _rows} -> Mix.raise("Lineage suite did not match expected bindings")
       end

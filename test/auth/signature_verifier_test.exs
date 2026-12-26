@@ -184,6 +184,19 @@ defmodule Kylix.Auth.SignatureVerifierTest do
       # Clean up
       File.rm_rf!(mixed_dir)
     end
+
+    test "ignores a directory named like a .pub file" do
+      mixed_dir = "test/tmp/pub_directory_validators"
+      File.mkdir_p!(Path.join(mixed_dir, "not_a_key.pub"))
+      File.write!(Path.join(mixed_dir, "validator1.pub"), "valid_key")
+
+      keys = SignatureVerifier.load_public_keys(mixed_dir)
+
+      assert Map.keys(keys) == ["validator1"]
+      assert keys["validator1"] == "valid_key"
+
+      File.rm_rf!(mixed_dir)
+    end
   end
 
   # Helper function to create test key files

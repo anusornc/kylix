@@ -6,7 +6,11 @@ defmodule Kylix.MixProject do
       app: :kylix,
       version: "0.1.0",
       elixir: "~> 1.18",
-      dialyzer: [plt_add_apps: [:mix, :ex_unit]],
+      dialyzer: [
+        plt_add_apps: [:mix, :ex_unit],
+        plt_file: {:no_warn, "priv/plts/dialyzer.plt"},
+        plt_core_path: "priv/plts"
+      ],
       start_permanent: Mix.env() == :prod,
       deps: deps()
     ]
@@ -39,9 +43,9 @@ defmodule Kylix.MixProject do
       # use for monitoring
       {:telemetry_metrics, "~> 0.6"},
       # use for code analysis
-      {:credo, "~> 1.7", only: :dev, runtime: false},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       # use for static analysis
-      {:dialyxir, "~> 1.3", only: [:dev], runtime: false},
+      {:dialyxir, "~> 1.3", only: [:dev, :test], runtime: false},
       # use for documentation
       {:ex_doc, "~> 0.29", only: :dev, runtime: false},
       # use for mocking

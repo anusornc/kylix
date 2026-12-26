@@ -3,13 +3,18 @@ defmodule Kylix.Eval.Fig1LineageSuiteTest do
 
   alias Kylix.Query.SparqlEngine
 
+  alias Kylix.Eval.Fig1
+  alias Kylix.Eval.Suite
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
+
   setup do
-    Kylix.Test.App.restart()
+    App.restart()
 
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("fig1_attester", public_key)
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("fig1_attester", public_key)
 
-    assert {:ok, 15} = Kylix.Eval.Fig1.record(validator_id: attester, private_key: private_key)
+    assert {:ok, 15} = Fig1.record(validator_id: attester, private_key: private_key)
     :ok
   end
 
@@ -38,8 +43,8 @@ defmodule Kylix.Eval.Fig1LineageSuiteTest do
   end
 
   defp assert_lineage(name) do
-    query = Kylix.Eval.Suite.query(name)
-    expected = Kylix.Eval.Suite.expected(name)
+    query = Suite.query(name)
+    expected = Suite.expected(name)
 
     assert {:ok, results} = SparqlEngine.execute(query)
     assert results == expected

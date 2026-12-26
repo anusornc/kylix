@@ -1,4 +1,6 @@
 defmodule Kylix.Storage.DAGEngine do
+  @moduledoc false
+
   # GenServer สำหรับจัดการกราฟแบบ DAG (Directed Acyclic Graph)
   use GenServer
 
@@ -32,9 +34,7 @@ defmodule Kylix.Storage.DAGEngine do
 
   @impl true
   def handle_call({:store, data}, _from, state) do
-    unless is_map(data) do
-      {:reply, {:error, :invalid_data}, state}
-    else
+    if is_map(data) do
       keys = :ets.tab2list(@table) |> Enum.map(&elem(&1, 0))
       id = Kylix.Storage.unused_id(keys)
 
@@ -44,6 +44,8 @@ defmodule Kylix.Storage.DAGEngine do
         insert_node(id, data)
         {:reply, {:ok, id}, state}
       end
+    else
+      {:reply, {:error, :invalid_data}, state}
     end
   end
 

@@ -1,6 +1,8 @@
 defmodule Kylix.API.TpsProductGoneTest do
   use ExUnit.Case, async: true
 
+  alias Kylix.API.Dashboard
+
   test "TPS run module is not loaded" do
     refute Code.ensure_loaded?(Kylix.Benchmark.TransactionSpeed)
   end
@@ -10,7 +12,7 @@ defmodule Kylix.API.TpsProductGoneTest do
   end
 
   test "dashboard is not a TPS page" do
-    html = Kylix.API.Dashboard.render()
+    html = Dashboard.render()
 
     refute html =~ "Performance Benchmarks"
     refute html =~ "Tx/sec"

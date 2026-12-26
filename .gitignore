@@ -40,7 +40,7 @@ erl_crash.dump
 # Language server and static analysis
 .lsp/
 .clj-kondo/
-.credo.exs
+/priv/plts/
 
 # Environment specific configuration
 .env

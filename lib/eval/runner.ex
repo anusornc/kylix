@@ -4,6 +4,8 @@ defmodule Kylix.Eval.Runner do
   expected bindings.
   """
 
+  alias Kylix.Eval.Fig1
+  alias Kylix.Eval.Suite
   alias Kylix.Query.SparqlEngine
 
   @doc """
@@ -12,8 +14,8 @@ defmodule Kylix.Eval.Runner do
   Returns `{:ok, rows}` when every query matches, otherwise `{:error, rows}`.
   """
   def run(opts) when is_list(opts) do
-    with {:ok, 15} <- Kylix.Eval.Fig1.record(opts) do
-      rows = Enum.map(Kylix.Eval.Suite.names(), &diff_query/1)
+    with {:ok, 15} <- Fig1.record(opts) do
+      rows = Enum.map(Suite.names(), &diff_query/1)
       IO.puts(format_table(rows))
 
       if Enum.all?(rows, & &1.match?) do
@@ -25,8 +27,8 @@ defmodule Kylix.Eval.Runner do
   end
 
   defp diff_query(name) do
-    query = Kylix.Eval.Suite.query(name)
-    expected = Kylix.Eval.Suite.expected(name)
+    query = Suite.query(name)
+    expected = Suite.expected(name)
     {:ok, kylix} = SparqlEngine.execute(query)
 
     %{name: name, kylix: kylix, expected: expected, match?: kylix == expected}

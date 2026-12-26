@@ -92,23 +92,21 @@ defmodule Kylix.Query.SparqlEngine do
   defparsecp(:parse_query, lineage_query)
 
   def execute(query) do
-    try do
-      query = query |> ensure_utf8_encoding() |> String.trim()
+    query = query |> ensure_utf8_encoding() |> String.trim()
 
-      case lineage_subset(query) do
-        {:error, reason} ->
-          {:error, reason}
+    case lineage_subset(query) do
+      {:error, reason} ->
+        {:error, reason}
 
-        :ok ->
-          case parse_lineage(query) do
-            {:ok, parsed} -> evaluate(parsed)
-            {:error, reason} -> {:error, reason}
-          end
-      end
-    rescue
-      e ->
-        {:error, "Query execution error: #{Exception.message(e)}"}
+      :ok ->
+        case parse_lineage(query) do
+          {:ok, parsed} -> evaluate(parsed)
+          {:error, reason} -> {:error, reason}
+        end
     end
+  rescue
+    e ->
+      {:error, "Query execution error: #{Exception.message(e)}"}
   end
 
   defp lineage_subset(query) do

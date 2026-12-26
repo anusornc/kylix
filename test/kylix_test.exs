@@ -2,11 +2,14 @@ defmodule KylixTest do
   use ExUnit.Case
   import Kylix.Auth.SignatureVerifier
 
-  setup do
-    Kylix.Test.App.restart()
+  alias Kylix.Test.App
+  alias Kylix.Test.Attester
 
-    {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-    attester = Kylix.Test.Attester.seed("attester1", public_key)
+  setup do
+    App.restart()
+
+    {public_key, private_key} = Attester.generate_keys()
+    attester = Attester.seed("attester1", public_key)
 
     {:ok, private_key: private_key, public_key: public_key, attester: attester}
   end
@@ -16,7 +19,7 @@ defmodule KylixTest do
       public_key: public_key,
       private_key: private_key
     } do
-      Kylix.Test.Attester.seed("member_attester", public_key)
+      Attester.seed("member_attester", public_key)
 
       subject = "subject-member"
       predicate = "predicate"
@@ -34,7 +37,7 @@ defmodule KylixTest do
       public_key: public_key,
       private_key: private_key
     } do
-      Kylix.Test.Attester.seed("clock_attester", public_key)
+      Attester.seed("clock_attester", public_key)
 
       subject = "subject-clock"
       predicate = "predicate"
@@ -52,7 +55,7 @@ defmodule KylixTest do
       public_key: public_key,
       private_key: private_key
     } do
-      Kylix.Test.Attester.seed("bad_sig_attester", public_key)
+      Attester.seed("bad_sig_attester", public_key)
 
       subject = "subject-good"
       predicate = "predicate"
@@ -99,8 +102,8 @@ defmodule KylixTest do
 
   describe "one roster; the named Validator attests" do
     test "after vouching, a correctly signed Transaction from the new Validator is accepted" do
-      {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-      vouched = Kylix.Test.Attester.seed("vouched_attester", public_key)
+      {public_key, private_key} = Attester.generate_keys()
+      vouched = Attester.seed("vouched_attester", public_key)
 
       subject = "subject-vouched"
       predicate = "predicate"
@@ -115,8 +118,8 @@ defmodule KylixTest do
     end
 
     test "get_validators lists the Validator add_validator wrote" do
-      {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-      vouched = Kylix.Test.Attester.seed("listed_attester", public_key)
+      {public_key, private_key} = Attester.generate_keys()
+      vouched = Attester.seed("listed_attester", public_key)
 
       validators = Kylix.get_validators()
       refute validators == []
@@ -133,8 +136,8 @@ defmodule KylixTest do
     end
 
     test "a member Validator can attest more than once" do
-      {public_key, private_key} = Kylix.Test.Attester.generate_keys()
-      member = Kylix.Test.Attester.seed("repeat_attester", public_key)
+      {public_key, private_key} = Attester.generate_keys()
+      member = Attester.seed("repeat_attester", public_key)
 
       first_hash = hash_transaction("subject-repeat-1", "predicate", "object", member)
       first_signature = sign(first_hash, private_key)
