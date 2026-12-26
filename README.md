@@ -3,7 +3,7 @@
 [![CI](https://github.com/anusornc/kylix/actions/workflows/ci.yml/badge.svg)](https://github.com/anusornc/kylix/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed PROV-O statement (`subject`, `predicate`, `object`). The node stores those statements and answers lineage questions over the resulting graph.
+Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed triple (`subject`, `predicate`, `object`). Predicates that start with `prov:` get a small PROV-O shape check; other non-empty triples are accepted too. The node stores those statements and answers lineage questions over the resulting graph.
 
 `Kylix.Query.SparqlEngine.execute/1` implements the lineage-suite subset used by the Fig1 evaluation: `SELECT` with triple patterns, optional `COUNT`, and optional `GROUP BY`. Predicates in that suite use the `prov:` prefix (`prov:wasGeneratedBy`, `prov:used`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`, `prov:wasAssociatedWith`).
 
@@ -72,7 +72,7 @@ curl -sS -G http://localhost:4000/query \
 {"data":[],"status":"success"}
 ```
 
-To record a signed statement, start an interactive node and keep the RSA signature in the BEAM:
+To record a signed statement, stop the `mix run --no-halt` node first (Ctrl+C twice) so port 4000 is free. Then start an interactive node and keep the RSA signature in the BEAM:
 
 ```bash
 iex -S mix
@@ -102,7 +102,7 @@ Then the same `GET /query` returns:
 
 ## Fig1 lineage evaluation
 
-The Fig1 fixture is fifteen signed PROV-O facts in `eval/fig1-transactions.json`. The runner records them, executes the seven lineage queries in `eval/queries/`, and diffs the bindings against `eval/expected/`.
+The Fig1 fixture is fifteen unsigned PROV-O facts (signed by the runner when recorded) in `eval/fig1-transactions.json`. The runner records them, executes the seven lineage queries in `eval/queries/`, and diffs the bindings against `eval/expected/`.
 
 ```bash
 eval/run_kylix.sh

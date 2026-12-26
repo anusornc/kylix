@@ -1,6 +1,6 @@
 # Architecture
 
-Kylix is a single-node Elixir/OTP application. The HTTP API accepts signed PROV-O transactions and lineage-suite queries. Persistence writes go through `Kylix.Storage.store/1`.
+Kylix is a single-node Elixir/OTP application. The HTTP API accepts signed triples and lineage-suite queries. Persistence writes go through `store/1` on the storage facade.
 
 ## Data flow
 
@@ -20,11 +20,11 @@ flowchart LR
 1. `Kylix.API.Router` parses JSON on `POST /transactions` and `POST /validators`, and reads the `q` parameter on `GET /query`. `GET /validators` and `GET /` (HTML dashboard) are also routed here. A body that is not valid JSON on those POST routes returns HTTP 400 with `{"status":"error","message":"Malformed JSON"}`.
 2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and a small PROV-O shape check for `prov:wasGeneratedBy` and `prov:wasAttributedTo`).
 3. `Kylix.Auth.SignatureVerifier` hashes `subject|predicate|object|validator_id` with SHA-256 and verifies the RSA signature against the validator public key held in server state.
-4. On success the server calls `Kylix.Storage.store/1` with the statement plus validator, signature, timestamp, and hash.
-5. `Kylix.Storage.adapter_module/0` selects the adapter from `:persist_adapter`:
-   - `:memory` → `Kylix.Storage.DAGEngine` (ETS tables plus subject/predicate/object indexes)
-   - `:disk` → `Kylix.Storage.PersistentDAGEngine` (in-memory map mirrored to disk)
-6. `GET /query` calls `Kylix.Query.SparqlEngine.execute/1`. That function accepts only the lineage-suite subset, evaluates basic graph patterns through `Kylix.Storage.query/1`, and can apply `COUNT` and `GROUP BY`.
+4. On success the server calls storage `store/1` with the statement plus validator, signature, timestamp, and hash.
+5. The storage facade selects the adapter from `:persist_adapter`:
+   - `:memory` → `DAGEngine` (ETS tables plus subject/predicate/object indexes)
+   - `:disk` → `PersistentDAGEngine` (in-memory map mirrored to disk)
+6. `GET /query` calls `Kylix.Query.SparqlEngine.execute/1`. That function accepts only the lineage-suite subset, evaluates basic graph patterns through storage `query/1`, and can apply `COUNT` and `GROUP BY`.
 
 `POST /validators` calls `Kylix.add_validator/3`. The new validator is accepted only when `known_by` is already on the roster. The public key is stored in `BlockchainServer` state.
 
@@ -50,10 +50,10 @@ With the disk adapter, each stored node is one file:
 #{db_path}/nodes/#{id}.bin
 ```
 
-`id` is the unused decimal string chosen by `Kylix.Storage.unused_id/1`. The file body is `:erlang.term_to_binary/1` of the stored map. On boot, `PersistentDAGEngine` reads every `*.bin` file in `nodes/` with `:erlang.binary_to_term/2` (`:safe`) and rebuilds the in-memory map.
+`id` is the unused decimal string chosen by storage `unused_id/1`. The file body is `:erlang.term_to_binary/1` of the stored map. On boot, `PersistentDAGEngine` reads every `*.bin` file in `nodes/` with `:erlang.binary_to_term/2` (`:safe`) and rebuilds the in-memory map.
 
 In development that directory is `data/dev/dag_storage/nodes/`. In production the default is `data/dag_storage/nodes/`. `/data/` is gitignored.
 
 ## Query subset
 
-`SparqlEngine.execute/1` is the only public function on the query engine. It accepts `SELECT` queries whose `WHERE` clause is one or more triple patterns. Variables are `?name`, literals are double-quoted strings, and predicates may be written as `prov:localName`. `COUNT` and `GROUP BY` are allowed. Constructs outside that lineage suite (`PREFIX`, `FILTER`, `OPTIONAL`, `UNION`, property paths, `SELECT *`, and the other forms listed in the engine) return `{:error, reason}` with `"not in the lineage suite"`.
+`SparqlEngine.execute/1` is the only public function on the query engine. It accepts `SELECT` queries whose `WHERE` clause is one or more triple patterns. Variables are `?name`, literals are double-quoted strings, and predicates may be written as `prov:localName`. `COUNT` and `GROUP BY` are allowed. Constructs outside that lineage suite (`PREFIX`, `FILTER`, `OPTIONAL`, `UNION`, property paths, `SELECT *`, and the other forms listed in the engine) return `{:error, reason}` with a message that includes `"not in the lineage suite"`. A query that is in the subset but fails to parse returns `"Parse error: ..."` or `"Failed to parse entire query. Stopped at: ..."`.
