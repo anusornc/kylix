@@ -5,9 +5,15 @@ defmodule Kylix.API.Router do
   alias Kylix.API.Dashboard
   alias Kylix.Query.SparqlEngine
 
+  @json_parser_opts Plug.Parsers.init(
+                      parsers: [:json],
+                      pass: ["application/json"],
+                      json_decoder: Jason
+                    )
+
   plug(Plug.Logger, log: :debug)
   plug(:match)
-  plug(Plug.Parsers, parsers: [:json], pass: ["application/json"], json_decoder: Jason)
+  plug(:parse_json)
   plug(:dispatch)
 
   # POST /transactions - Submit new transaction
@@ -100,5 +106,14 @@ defmodule Kylix.API.Router do
     conn
     |> put_resp_content_type("application/json")
     |> send_resp(status, Jason.encode!(data))
+  end
+
+  defp parse_json(conn, _opts) do
+    Plug.Parsers.call(conn, @json_parser_opts)
+  rescue
+    Plug.Parsers.ParseError ->
+      conn
+      |> send_json_resp(400, %{status: "error", message: "Malformed JSON"})
+      |> halt()
   end
 end

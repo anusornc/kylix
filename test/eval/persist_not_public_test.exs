@@ -140,7 +140,15 @@ defmodule Kylix.Eval.PersistNotPublicTest do
   end
 
   defp refute_raw_call(server, message) do
-    # A raw mutate call must exit. Returning :ok or {:ok, _} is a failure.
-    assert catch_exit(GenServer.call(server, message))
+    pid = GenServer.whereis(server)
+    assert is_pid(pid)
+    assert Process.alive?(pid)
+
+    reason = catch_exit(GenServer.call(server, message))
+    assert function_clause_exit?(reason)
   end
+
+  defp function_clause_exit?({{:function_clause, _stack}, _call}), do: true
+  defp function_clause_exit?({:function_clause, _stack}), do: true
+  defp function_clause_exit?(_reason), do: false
 end

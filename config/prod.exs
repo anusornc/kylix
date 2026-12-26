@@ -6,6 +6,3 @@ config :kylix,
 
 # Production logging
 config :logger, level: :info
-
-# Additional production settings
-config :kylix, :performance, cache_size: 1000
