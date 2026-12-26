@@ -116,6 +116,22 @@ defmodule Kylix.API.RouterTest do
       assert response["status"] == "error"
       assert response["message"] =~ "Invalid parameters"
     end
+
+    test "returns 400 with a JSON error body for malformed JSON" do
+      conn =
+        conn(:post, "/transactions", "{not json")
+        |> put_req_header("content-type", "application/json")
+
+      conn = Router.call(conn, @opts)
+
+      assert conn.state == :sent
+      assert conn.status == 400
+      assert get_resp_header(conn, "content-type") == ["application/json; charset=utf-8"]
+
+      response = Jason.decode!(conn.resp_body)
+      assert response["status"] == "error"
+      assert response["message"] == "Malformed JSON"
+    end
   end
 
   describe "GET /query" do
@@ -240,6 +256,22 @@ defmodule Kylix.API.RouterTest do
       response = Jason.decode!(conn.resp_body)
       assert response["status"] == "error"
       assert response["message"] =~ "Invalid parameters"
+    end
+
+    test "returns 400 with a JSON error body for malformed JSON" do
+      conn =
+        conn(:post, "/validators", "{not json")
+        |> put_req_header("content-type", "application/json")
+
+      conn = Router.call(conn, @opts)
+
+      assert conn.state == :sent
+      assert conn.status == 400
+      assert get_resp_header(conn, "content-type") == ["application/json; charset=utf-8"]
+
+      response = Jason.decode!(conn.resp_body)
+      assert response["status"] == "error"
+      assert response["message"] == "Malformed JSON"
     end
   end
 
