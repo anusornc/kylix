@@ -51,73 +51,43 @@ defmodule Kylix.Storage.DAGEngine do
   def handle_call({:query, pattern}, _from, state) do
     require Logger
 
-    # Extract the components of the pattern properly
     {s, p, o} = pattern
 
     Logger.info("Querying with pattern {#{inspect(s)}, #{inspect(p)}, #{inspect(o)}}")
 
-    # Get matched nodes using indexes when possible
-    matched_nodes =
-      cond do
-        # Subject is specified - use subject index (most selective)
-        s != nil ->
-          :ets.lookup(:subject_index, s)
-          |> Enum.map(fn {_, node_id} ->
-            case :ets.lookup(@table, node_id) do
-              [{^node_id, data}] -> {node_id, data}
-              _ -> nil
-            end
-          end)
-          |> Enum.filter(&(&1 != nil))
-
-        # Object is specified - use object index (second most selective)
-        o != nil ->
-          :ets.lookup(:object_index, o)
-          |> Enum.map(fn {_, node_id} ->
-            case :ets.lookup(@table, node_id) do
-              [{^node_id, data}] -> {node_id, data}
-              _ -> nil
-            end
-          end)
-          |> Enum.filter(&(&1 != nil))
-
-        # Predicate is specified - use predicate index (least selective)
-        p != nil ->
-          :ets.lookup(:predicate_index, p)
-          |> Enum.map(fn {_, node_id} ->
-            case :ets.lookup(@table, node_id) do
-              [{^node_id, data}] -> {node_id, data}
-              _ -> nil
-            end
-          end)
-          |> Enum.filter(&(&1 != nil))
-
-        # No components specified - use full scan
-        true ->
-          :ets.tab2list(@table)
-      end
-
+    matched_nodes = lookup_candidates(s, p, o)
     Logger.info("All matched nodes: #{inspect(matched_nodes)}")
 
-    # Filter nodes that match the pattern
-    matches =
-      matched_nodes
-      |> Enum.filter(fn {_node_id, data} ->
-        is_map(data) and
-          (s == nil or Map.get(data, :subject) == s) and
-          (p == nil or Map.get(data, :predicate) == p) and
-          (o == nil or Map.get(data, :object) == o)
-      end)
-
+    matches = Enum.filter(matched_nodes, fn {_node_id, data} -> pattern_match?(data, s, p, o) end)
     Logger.info("Matched nodes: #{inspect(matches)}")
 
-    results =
-      Enum.map(matches, fn {node_id, data} ->
-        {node_id, data, []}
-      end)
-
+    results = Enum.map(matches, fn {node_id, data} -> {node_id, data, []} end)
     Logger.info("Query results: #{inspect(results)}")
     {:reply, {:ok, results}, state}
+  end
+
+  defp lookup_candidates(s, _p, _o) when s != nil, do: lookup_index(:subject_index, s)
+  defp lookup_candidates(_s, _p, o) when o != nil, do: lookup_index(:object_index, o)
+  defp lookup_candidates(_s, p, _o) when p != nil, do: lookup_index(:predicate_index, p)
+  defp lookup_candidates(_s, _p, _o), do: :ets.tab2list(@table)
+
+  defp lookup_index(index, key) do
+    index
+    |> :ets.lookup(key)
+    |> Enum.map(fn {_, node_id} ->
+      case :ets.lookup(@table, node_id) do
+        [{^node_id, data}] -> {node_id, data}
+        _ -> nil
+      end
+    end)
+    |> Enum.filter(&(&1 != nil))
+  end
+
+  defp pattern_match?(data, s, p, o) do
+    is_map(data) and
+      (s == nil or Map.get(data, :subject) == s) and
+      (p == nil or Map.get(data, :predicate) == p) and
+      (o == nil or Map.get(data, :object) == o)
   end
 
   defp insert_node(node_id, data) do

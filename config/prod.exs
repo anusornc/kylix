@@ -8,7 +8,4 @@ config :kylix,
 config :logger, level: :info
 
 # Additional production settings
-config :kylix, :performance,
-  cache_size: 1000,
-  # in seconds
-  checkpoint_interval: 3600
+config :kylix, :performance, cache_size: 1000
