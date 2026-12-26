@@ -3,7 +3,7 @@
 [![CI](https://github.com/anusornc/kylix/actions/workflows/ci.yml/badge.svg)](https://github.com/anusornc/kylix/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed triple (`subject`, `predicate`, `object`). Predicates that start with `prov:` get a small PROV-O shape check; other non-empty triples are accepted too. The node stores those statements and answers lineage questions over the resulting graph.
+Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed triple (`subject`, `predicate`, `object`). `prov:wasGeneratedBy` and `prov:wasAttributedTo` get a small PROV-O shape check; other non-empty triples are accepted too. The node stores those statements and answers lineage questions over the resulting graph.
 
 `Kylix.Query.SparqlEngine.execute/1` implements the lineage-suite subset used by the Fig1 evaluation: `SELECT` with triple patterns, optional `COUNT`, and optional `GROUP BY`. Predicates in that suite use the `prov:` prefix (`prov:wasGeneratedBy`, `prov:used`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`, `prov:wasAssociatedWith`).
 
