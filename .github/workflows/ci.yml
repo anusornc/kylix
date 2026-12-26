@@ -58,3 +58,6 @@ jobs:
 
       - name: mix test
         run: mix test
+
+      - name: mix test --cover
+        run: mix test --cover

@@ -6,6 +6,13 @@ defmodule Kylix.MixProject do
       app: :kylix,
       version: "0.1.0",
       elixir: "~> 1.18",
+      description:
+        "Permissioned blockchain with an embedded PROV-O knowledge graph for data traceability.",
+      source_url: "https://github.com/anusornc/kylix",
+      homepage_url: "https://github.com/anusornc/kylix",
+      package: package(),
+      docs: docs(),
+      test_coverage: [summary: [threshold: 90]],
       dialyzer: [
         plt_add_apps: [:mix, :ex_unit],
         plt_file: {:no_warn, "priv/plts/dialyzer.plt"},
@@ -23,6 +30,20 @@ defmodule Kylix.MixProject do
       # :logger is used for logging
       # :kylix is the main application module
       mod: {Kylix.Application, []}
+    ]
+  end
+
+  defp package do
+    [
+      licenses: ["Apache-2.0"],
+      links: %{"GitHub" => "https://github.com/anusornc/kylix"}
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      extras: ["README.md", "docs/ARCHITECTURE.md", "CONTRIBUTING.md", "LICENSE"]
     ]
   end
 

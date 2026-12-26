@@ -1,31 +1,110 @@
 # Kylix
 
-A permissioned blockchain for provenance tracking, built from scratch for a PhD project. It uses PROV-O as its ontology schema, a DAG for storage, Proof of Authority (PoA) with round-robin validation, and a knowledge graph for querying.
+[![CI](https://github.com/anusornc/kylix/actions/workflows/ci.yml/badge.svg)](https://github.com/anusornc/kylix/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-## Vision
-Kylix aims to provide a scalable, semantic blockchain for tracking provenance in a permissioned network. Participants (validators) are trusted based on a "knows" relationship, ensuring a need-to-know basis.
+Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed PROV-O statement (`subject`, `predicate`, `object`). The node stores those statements and answers lineage questions over the resulting graph.
 
-## Features
-- **Ontology**: PROV-O triples (e.g., `<entity> <wasGeneratedBy> <activity>`).
-- **DAG**: Directed Acyclic Graph for parallel transaction processing.
-- **PoA**: Validators sign transactions in a round-robin order.
-- **Knowledge Graph**: Query provenance data with triple patterns.
-- **Permissioned**: New validators must be known by an existing participant.
+`Kylix.Query.SparqlEngine.execute/1` implements the lineage-suite subset used by the Fig1 evaluation: `SELECT` with triple patterns, optional `COUNT`, and optional `GROUP BY`. Predicates in that suite use the `prov:` prefix (`prov:wasGeneratedBy`, `prov:used`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`, `prov:wasAssociatedWith`).
 
-## Usage
-1. Start: `iex -S mix`
-2. Add transaction: `Kylix.add_transaction("entity1", "wasGeneratedBy", "activity1", "agent1", "valid_sig")`
-3. Query: `Kylix.Query.SparqlEngine.execute("SELECT ?activity WHERE { \"entity:fig1\" prov:wasGeneratedBy ?activity . }")`
-4. Add validator: `Kylix.add_validator("agent4", "pubkey4", "agent1")`
-5. Validators: `Kylix.get_validators()`
+## Requirements
 
-## Tests
+- Elixir 1.18
+- Erlang/OTP 27
+
+## Quick start
+
 ```bash
 mix deps.get
-MIX_ENV=test mix test
+mix test
 ```
 
-The suite needs a boot validator named `integration_validator`. `config/validators/` is gitignored, so `test/test_helper.exs` copies the dummy fixture `test/fixtures/validators/integration_validator.pub` into place when a local file is missing. No real keys are required to run tests.
+The test suite needs a boot validator named `integration_validator`. `config/validators/` is gitignored, so `test/test_helper.exs` copies `test/fixtures/validators/integration_validator.pub` into place when a local file is missing. No real keys are required to run tests.
+
+Plant a boot validator, then start the node. The HTTP API listens on port 4000. A dashboard is served at [http://localhost:4000/](http://localhost:4000/).
+
+```bash
+mkdir -p config/validators
+cp test/fixtures/validators/integration_validator.pub config/validators/integration_validator.pub
+mix run --no-halt
+```
+
+In another terminal, list the boot roster:
+
+```bash
+curl -sS http://localhost:4000/validators
+```
+
+`POST /transactions` requires `subject`, `predicate`, `object`, `validator_id`, and `signature`. The signature must be an RSA signature over `Kylix.Auth.SignatureVerifier.hash_transaction/4` for a validator on the roster. RSA signatures are binary, so a dummy JSON string is rejected:
+
+```bash
+curl -sS -X POST http://localhost:4000/transactions \
+  -H 'content-type: application/json' \
+  -d '{"subject":"entity:readme","predicate":"prov:wasGeneratedBy","object":"activity:demo","validator_id":"integration_validator","signature":"not-a-real-signature"}'
+```
+
+On a node whose disk store does not already contain that statement, the response is HTTP 400:
+
+```json
+{"message":"Transaction failed: invalid_signature","status":"error"}
+```
+
+On a fresh node, a lineage query returns an empty result list:
+
+```bash
+curl -sS -G http://localhost:4000/query \
+  --data-urlencode 'q=SELECT ?activity WHERE { "entity:fig1" prov:wasGeneratedBy ?activity . }'
+```
+
+```json
+{"data":[],"status":"success"}
+```
+
+To record a signed statement, start an interactive node and keep the RSA signature in the BEAM:
+
+```bash
+iex -S mix
+```
+
+```elixir
+{:ok, {pub, priv}} = Kylix.Auth.SignatureVerifier.generate_test_key_pair()
+{:ok, "demo"} = Kylix.add_validator("demo", pub, "integration_validator")
+
+hash = Kylix.Auth.SignatureVerifier.hash_transaction(
+  "entity:fig1",
+  "prov:wasGeneratedBy",
+  "activity:plot",
+  "demo"
+)
+sig = Kylix.Auth.SignatureVerifier.sign(hash, priv)
+{:ok, _tx_id} = Kylix.add_transaction("entity:fig1", "prov:wasGeneratedBy", "activity:plot", "demo", sig)
+```
+
+Then the same `GET /query` returns:
+
+```json
+{"data":[{"activity":"activity:plot"}],"status":"success"}
+```
+
+`GET /query` takes the query in the `q` parameter. Queries outside the lineage suite are rejected. Development writes persist under `data/dev/dag_storage/nodes/*.bin`.
+
+## Fig1 lineage evaluation
+
+The Fig1 fixture is fifteen signed PROV-O facts in `eval/fig1-transactions.json`. The runner records them, executes the seven lineage queries in `eval/queries/`, and diffs the bindings against `eval/expected/`.
+
+```bash
+eval/run_kylix.sh
+```
+
+That script runs `MIX_ENV=test mix eval.kylix`. On success it prints the correctness table (Kylix bindings filled; the Fabric on-chain column is `not answerable`). See `eval/fabric/README.md` for the Fabric baseline.
+
+## Architecture
+
+Module layout, startup, and the on-disk `nodes/*.bin` layout are described in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

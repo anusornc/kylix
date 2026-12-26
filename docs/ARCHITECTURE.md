@@ -1,0 +1,59 @@
+# Architecture
+
+Kylix is a single-node Elixir/OTP application. The HTTP API accepts signed PROV-O transactions and lineage-suite queries. Persistence writes go through `Kylix.Storage.store/1`.
+
+## Data flow
+
+```mermaid
+flowchart LR
+  Client["HTTP client"] --> Router["Kylix.API.Router"]
+  Router -->|"POST /transactions"| Server["Kylix.BlockchainServer"]
+  Router -->|"GET /query"| Sparql["Kylix.Query.SparqlEngine.execute/1"]
+  Server --> Validators["validator roster"]
+  Server --> Sig["Kylix.Auth.SignatureVerifier"]
+  Server -->|"store/1"| Storage["Kylix.Storage"]
+  Sparql -->|"query/1"| Storage
+  Storage --> Memory["Kylix.Storage.DAGEngine"]
+  Storage --> Disk["Kylix.Storage.PersistentDAGEngine"]
+```
+
+1. `Kylix.API.Router` parses JSON on `POST /transactions` and the `q` parameter on `GET /query`. `GET /validators`, `POST /validators`, and `GET /` (HTML dashboard) are also routed here.
+2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and a small PROV-O shape check for `prov:wasGeneratedBy` and `prov:wasAttributedTo`).
+3. `Kylix.Auth.SignatureVerifier` hashes `subject|predicate|object|validator_id` with SHA-256 and verifies the RSA signature against the validator public key held in server state.
+4. On success the server calls `Kylix.Storage.store/1` with the statement plus validator, signature, timestamp, and hash.
+5. `Kylix.Storage.adapter_module/0` selects the adapter from `:persist_adapter`:
+   - `:memory` → `Kylix.Storage.DAGEngine` (ETS tables plus subject/predicate/object indexes)
+   - `:disk` → `Kylix.Storage.PersistentDAGEngine` (in-memory map mirrored to disk)
+6. `GET /query` calls `Kylix.Query.SparqlEngine.execute/1`. That function accepts only the lineage-suite subset, evaluates basic graph patterns through `Kylix.Storage.query/1`, and can apply `COUNT` and `GROUP BY`.
+
+`POST /validators` calls `Kylix.add_validator/3`. The new validator is accepted only when `known_by` is already on the roster. The public key is stored in `BlockchainServer` state.
+
+## Startup
+
+`Kylix.Application.start/2`:
+
+1. Reads `:db_path` (default `"data/dag_storage"`), `:validators_dir` (default `"config/validators"`), and `:api_port` (default `4000`).
+2. Creates `:db_path` when the disk adapter is selected.
+3. Loads the boot roster from `validators_dir/*.pub`. Each regular file contributes a validator id equal to the filename without `.pub`. Directories that happen to end in `.pub` are ignored.
+4. Starts a `:rest_for_one` supervisor named `Kylix.Supervisor` with:
+   - the selected storage adapter (`PersistentDAGEngine` receives `db_path`)
+   - `Kylix.BlockchainServer`, which loads public-key file contents with `SignatureVerifier.load_public_keys/1`
+   - `Kylix.API.Server` when `Application.get_env(:kylix, :start_api_server, true)` is true
+
+`config/config.exs` sets `persist_adapter: :disk`. `config/test.exs` sets `persist_adapter: :memory` and `start_api_server: false`. `config/dev.exs` sets `db_path: "data/dev/dag_storage"`.
+
+## On-disk layout
+
+With the disk adapter, each stored node is one file:
+
+```
+#{db_path}/nodes/#{id}.bin
+```
+
+`id` is the unused decimal string chosen by `Kylix.Storage.unused_id/1`. The file body is `:erlang.term_to_binary/1` of the stored map. On boot, `PersistentDAGEngine` reads every `*.bin` file in `nodes/` with `:erlang.binary_to_term/2` (`:safe`) and rebuilds the in-memory map.
+
+In development that directory is `data/dev/dag_storage/nodes/`. In production the default is `data/dag_storage/nodes/`. `/data/` is gitignored.
+
+## Query subset
+
+`SparqlEngine.execute/1` is the only public function on the query engine. It accepts `SELECT` queries whose `WHERE` clause is one or more triple patterns. Variables are `?name`, literals are double-quoted strings, and predicates may be written as `prov:localName`. `COUNT` and `GROUP BY` are allowed. Constructs outside that lineage suite (`PREFIX`, `FILTER`, `OPTIONAL`, `UNION`, property paths, `SELECT *`, and the other forms listed in the engine) return `{:error, reason}` with `"not in the lineage suite"`.
