@@ -5,9 +5,7 @@ defmodule Kylix.Storage.PersistentDAGEngine do
   require Logger
 
   @db_dir "data/dag_storage"
-  @metadata_file "metadata.bin"
   @nodes_dir "nodes"
-  @edges_dir "edges"
 
   def start_link(opts \\ []) do
     db_path = Keyword.get(opts, :db_path, @db_dir)
@@ -23,39 +21,8 @@ defmodule Kylix.Storage.PersistentDAGEngine do
     db_path = Keyword.get(opts, :db_path, @db_dir)
 
     File.mkdir_p!(Path.join(db_path, @nodes_dir))
-    File.mkdir_p!(Path.join(db_path, @edges_dir))
 
-    metadata = load_metadata(db_path)
-    {nodes, edges} = load_graph(db_path)
-
-    {:ok, %{db_path: db_path, metadata: metadata, nodes: nodes, edges: edges}}
-  end
-
-  defp load_metadata(db_path) do
-    metadata_path = Path.join(db_path, @metadata_file)
-
-    if File.exists?(metadata_path) do
-      metadata_path
-      |> File.read!()
-      |> :erlang.binary_to_term([:safe])
-    else
-      %{
-        last_node_id: nil,
-        node_count: 0,
-        edge_count: 0,
-        last_checkpoint: DateTime.utc_now()
-      }
-    end
-  end
-
-  defp save_metadata(db_path, metadata) do
-    metadata_path = Path.join(db_path, @metadata_file)
-    serialized = :erlang.term_to_binary(metadata)
-    File.write!(metadata_path, serialized)
-  end
-
-  defp load_graph(db_path) do
-    {load_nodes(db_path), load_edges(db_path)}
+    {:ok, %{db_path: db_path, nodes: load_nodes(db_path)}}
   end
 
   defp load_nodes(db_path) do
@@ -75,28 +42,6 @@ defmodule Kylix.Storage.PersistentDAGEngine do
     end)
   end
 
-  defp load_edges(db_path) do
-    dir = Path.join(db_path, @edges_dir)
-
-    list_bin_files(dir)
-    |> Enum.reduce(%{}, fn file, acc ->
-      edge_data =
-        dir
-        |> Path.join(file)
-        |> File.read!()
-        |> :erlang.binary_to_term([:safe])
-
-      case edge_data do
-        {from_id, to_id, label} ->
-          edges_from = Map.get(acc, from_id, [])
-          Map.put(acc, from_id, [{to_id, label} | edges_from])
-
-        _ ->
-          acc
-      end
-    end)
-  end
-
   defp list_bin_files(dir) do
     if File.dir?(dir) do
       dir
@@ -105,12 +50,6 @@ defmodule Kylix.Storage.PersistentDAGEngine do
     else
       []
     end
-  end
-
-  def checkpoint(state) do
-    new_metadata = %{state.metadata | last_checkpoint: DateTime.utc_now()}
-    save_metadata(state.db_path, new_metadata)
-    %{state | metadata: new_metadata}
   end
 
   @impl true
@@ -144,8 +83,7 @@ defmodule Kylix.Storage.PersistentDAGEngine do
 
     results =
       Enum.map(matches, fn {node_id, data} ->
-        edges = Map.get(state.edges, node_id, [])
-        {node_id, data, edges}
+        {node_id, data, []}
       end)
 
     Logger.info("Query results: #{inspect(results)}")
@@ -161,19 +99,7 @@ defmodule Kylix.Storage.PersistentDAGEngine do
       serialized_data = :erlang.term_to_binary(data)
       :ok = File.write!(node_path, serialized_data)
 
-      new_metadata = %{
-        state.metadata
-        | node_count: state.metadata.node_count + 1,
-          last_node_id: node_id
-      }
-
-      save_metadata(state.db_path, new_metadata)
-
-      new_state = %{
-        state
-        | metadata: new_metadata,
-          nodes: Map.put(state.nodes, node_id, data)
-      }
+      new_state = %{state | nodes: Map.put(state.nodes, node_id, data)}
 
       Logger.info("Node #{node_id} persisted to disk")
       {:ok, new_state}
