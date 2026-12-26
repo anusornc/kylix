@@ -140,13 +140,7 @@ defmodule Kylix.Eval.PersistNotPublicTest do
   end
 
   defp refute_raw_call(server, message) do
-    result =
-      try do
-        GenServer.call(server, message, 100)
-      catch
-        :exit, reason -> {:exit, reason}
-      end
-
-    refute match?({:ok, _}, result)
+    # A raw mutate call must exit. Returning :ok or {:ok, _} is a failure.
+    assert catch_exit(GenServer.call(server, message))
   end
 end
