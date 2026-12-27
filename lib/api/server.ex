@@ -35,6 +35,12 @@ defmodule Kylix.API.Server do
   defp configure_endpoint_port(port) do
     endpoint = Application.get_env(:kylix, KylixWeb.Endpoint, [])
     http = Keyword.merge(Keyword.get(endpoint, :http, []), port: port)
-    Application.put_env(:kylix, KylixWeb.Endpoint, Keyword.put(endpoint, :http, http))
+
+    endpoint =
+      endpoint
+      |> Keyword.put(:http, http)
+      |> Keyword.put(:server, true)
+
+    Application.put_env(:kylix, KylixWeb.Endpoint, endpoint)
   end
 end
