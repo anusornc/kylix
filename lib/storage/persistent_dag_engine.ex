@@ -47,6 +47,9 @@ defmodule Kylix.Storage.PersistentDAGEngine do
         load_node_file(db_path, dir, file, acc, max_id)
       end)
 
+    # Include quarantined filenames so a corrupt highest id is not reused after
+    # the first boot moves that file out of nodes/.
+    max_id = max(max_id, max_quarantine_id(db_path))
     {nodes, max_id + 1}
   end
 
@@ -125,6 +128,29 @@ defmodule Kylix.Storage.PersistentDAGEngine do
   defp parse_node_id(node_id) do
     case Integer.parse(node_id) do
       {id, ""} -> id
+      _ -> 0
+    end
+  end
+
+  defp max_quarantine_id(db_path) do
+    db_path
+    |> Path.join(@quarantine_dir)
+    |> list_quarantine_files()
+    |> Enum.map(&quarantine_node_id/1)
+    |> Enum.max(fn -> 0 end)
+  end
+
+  defp list_quarantine_files(dir) do
+    if File.dir?(dir) do
+      File.ls!(dir)
+    else
+      []
+    end
+  end
+
+  defp quarantine_node_id(file) do
+    case Regex.run(~r/^(\d+)\.bin(?:\.|$)/, file) do
+      [_, id] -> String.to_integer(id)
       _ -> 0
     end
   end
@@ -275,11 +301,44 @@ defmodule Kylix.Storage.PersistentDAGEngine do
   defp rename_tmp(tmp_path, path) do
     case File.rename(tmp_path, path) do
       :ok ->
+        # Persist the directory entry that rename created. The node bytes are
+        # already fsynced; a missing directory sync would only risk losing the
+        # name after a crash.
+        _ = fsync_dir(Path.dirname(path))
         :ok
 
       {:error, reason} ->
         _ = File.rm(tmp_path)
         {:error, reason}
+    end
+  end
+
+  # Directory fsync is supported on Unix BEAM via [:read, :directory]. Some
+  # platforms reject opening or syncing a directory; those errors are ignored
+  # so a successful rename still counts as a completed write.
+  defp fsync_dir(dir) do
+    case open_directory(dir) do
+      {:ok, fd} ->
+        result = sync_directory(fd)
+        :file.close(fd)
+        result
+
+      {:error, _reason} ->
+        :ok
+    end
+  end
+
+  defp open_directory(dir) do
+    case :file.open(dir, [:read, :directory]) do
+      {:ok, fd} -> {:ok, fd}
+      {:error, _} -> :file.open(dir, [:read])
+    end
+  end
+
+  defp sync_directory(fd) do
+    case :file.sync(fd) do
+      :ok -> :ok
+      {:error, _reason} -> :ok
     end
   end
 end

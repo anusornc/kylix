@@ -68,7 +68,7 @@ With the disk adapter, each stored node is one file:
 #{db_path}/nodes/#{id}.bin
 ```
 
-`id` is a decimal string from a monotonic `next_id` counter restored on load. The file body is `:erlang.term_to_binary/1` of the stored map. Writes go to `#{id}.bin.tmp`, are fsynced, then renamed to `#{id}.bin`. On boot, `PersistentDAGEngine` reads every `*.bin` file in `nodes/` with `:erlang.binary_to_term/2` (`:safe`) and rebuilds the in-memory map and indexes. Truncated or corrupt `.bin` files are quarantined under `#{db_path}/quarantine/` and skipped so startup can continue. Leftover `*.tmp` files are ignored.
+`id` is a decimal string from a monotonic `next_id` counter restored on load from both `nodes/` and `quarantine/` filenames, so a quarantined highest id is not reused after a later restart. The file body is `:erlang.term_to_binary/1` of the stored map. Writes go to `#{id}.bin.tmp`, are fsynced, then renamed to `#{id}.bin`. After rename, the engine fsyncs the `nodes/` directory when the platform allows it; directory fsync errors are ignored so unsupported platforms still complete the write. On boot, `PersistentDAGEngine` reads every `*.bin` file in `nodes/` with `:erlang.binary_to_term/2` (`:safe`) and rebuilds the in-memory map and indexes. Truncated or corrupt `.bin` files are quarantined under `#{db_path}/quarantine/` and skipped so startup can continue. Leftover `*.tmp` files are ignored.
 
 In development that directory is `data/dev/dag_storage/nodes/`. In production the default is `data/dag_storage/nodes/`. `/data/` is gitignored.
 
