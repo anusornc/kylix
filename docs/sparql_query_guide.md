@@ -1,236 +1,128 @@
 # Kylix SPARQL Query Guide
 
-This document provides a comprehensive guide to using SPARQL queries with the Kylix blockchain.
+Kylix stores each accepted transaction as a triple (`subject`, `predicate`, `object`) and answers lineage questions through `Kylix.Query.SparqlEngine.execute/1` and `GET /query?q=...`.
 
-## Introduction to SPARQL
+The engine implements a lineage-suite subset of SPARQL. It is not a full SPARQL 1.1 processor.
 
-SPARQL (SPARQL Protocol and RDF Query Language) is a powerful query language for RDF data. In Kylix, each blockchain transaction is stored as an RDF triple with subject, predicate, and object, making SPARQL an ideal way to query the data.
+## Supported subset
 
-## Basic Concepts
-
-### Triple Patterns
-
-The core of a SPARQL query is the triple pattern. Each pattern consists of:
-- Subject: The entity the statement is about
-- Predicate: The relationship or property
-- Object: The value or related entity
-
-Variables in SPARQL start with a question mark (e.g., `?s`, `?p`, `?o`).
-
-## Basic Query Structure
-
-A simple SPARQL query looks like this:
+A query has this shape:
 
 ```sparql
-SELECT ?s ?p ?o
+SELECT ?var (COUNT(?var) AS ?n)
 WHERE {
   ?s ?p ?o .
 }
+GROUP BY ?var
+ORDER BY DESC(?n)
+LIMIT 10
 ```
 
-This will return all triples in the database.
+`GROUP BY`, `ORDER BY`, and `LIMIT` are optional. Keywords are case-insensitive, so `select`, `Select`, and `SELECT` are the same.
 
-## Common Query Patterns
+### Triple patterns
 
-### Query for Specific Subject
+Each pattern is subject, predicate, object. A term is one of:
+
+- a variable: `?name` (ASCII or Unicode letters, digits, and `_`)
+- a double-quoted literal: `"Chiang Rai coffee"`
+- a compact name with a built-in prefix: `prov:`, `epcis:`, `cbv:`, `gs1:`, or `rdf:`
+- a full IRI: `<https://id.gs1.org/01/08850001234025/21/CR-R-001>`
+
+Local names may contain hyphens (`cbv:BizStep-commissioning`) and Unicode letters (`cbv:สินค้า`).
+
+### Literals and escapes
+
+Quoted literals may contain spaces and keyword-like words. `"Limit Edition Coffee"`, `"distinct batch"`, `"two  spaces"`, `"กาแฟ"`, and the empty literal `""` are ordinary strings. Whitespace inside a literal is preserved.
+
+Supported SPARQL string escapes:
+
+- `\"` `\'` `\\`
+- `\n` `\t` `\r` `\b` `\f`
+- `\uXXXX` and `\UXXXXXXXX`
+
+Unescaped `"` ends the literal. Keyword rejection looks at tokens outside literals and IRIs, so a literal never triggers `LIMIT is not in the lineage suite`.
+
+### IRI and CURIE comparison
+
+Storage keeps the strings that were written. The query engine compares those strings exactly:
+
+| Query term | Compared as | Matches stored value |
+| --- | --- | --- |
+| `prov:wasGeneratedBy` | `prov:wasGeneratedBy` | `prov:wasGeneratedBy` |
+| `<http://www.w3.org/ns/prov#wasGeneratedBy>` | `http://www.w3.org/ns/prov#wasGeneratedBy` | `http://www.w3.org/ns/prov#wasGeneratedBy` |
+| `"https://id.gs1.org/01/08850001234025/21/CR-R-001"` | the unescaped literal | the same URI string |
+| `<https://id.gs1.org/01/08850001234025/21/CR-R-001>` | the IRI text | the same URI string |
+
+`<IRI>` and a quoted URI match the same stored string when that string is the IRI text. Prefixes are not expanded. `prov:wasGeneratedBy` does not match `<http://www.w3.org/ns/prov#wasGeneratedBy>`, and the reverse is also true. `PREFIX` declarations are outside the subset.
+
+Fig1 fixtures store compact names such as `entity:fig1` and `prov:wasGeneratedBy`. The Chiang Rai EPCIS fixture stores event IDs and GS1 Digital Link values as full URI strings, and stores predicates and CBV codes as CURIEs (`epcis:epcList`, `cbv:Disp-retail_sold`).
+
+### COUNT and GROUP BY
 
 ```sparql
-SELECT ?predicate ?object
+SELECT ?entity (COUNT(?entity) AS ?n)
+WHERE { ?entity prov:wasAttributedTo "agent:alice" . }
+GROUP BY ?entity
+```
+
+`COUNT` is the only aggregate. When a query uses `COUNT`, every projected variable that is not a `COUNT` alias must appear in `GROUP BY`. `SELECT ?s (COUNT(?o) AS ?c) WHERE { ... }` without `GROUP BY ?s` is rejected instead of returning `nil` for `?s`.
+
+### ORDER BY and LIMIT
+
+`ORDER BY` takes one selected variable, with optional `ASC` or `DESC`. Bare `ORDER BY ?eventTime` is ascending.
+
+```sparql
+SELECT ?event ?eventTime ?disposition
 WHERE {
-  "Alice" ?predicate ?object .
+  ?event epcis:epcList <https://id.gs1.org/01/08850001234025/21/CR-R-001> .
+  ?event epcis:eventTime ?eventTime .
+  ?event epcis:disposition ?disposition .
 }
+ORDER BY DESC(?eventTime)
+LIMIT 1
 ```
 
-### Query for Specific Relationship
+That query returns the latest disposition for the traced pack. `LIMIT n` keeps the first `n` rows after ordering. `n` is a non-negative integer (`0` is allowed).
 
-```sparql
-SELECT ?subject ?object
-WHERE {
-  ?subject "knows" ?object .
-}
+## Rejected constructs
+
+These forms return an error whose message includes `not in the lineage suite`:
+
+- `PREFIX` and `BASE`
+- `SELECT *` and `DISTINCT`
+- `FILTER`, `OPTIONAL`, `UNION`, `HAVING`
+- property paths (`+`, `*`, `/`)
+- `OFFSET`
+- `SUM`, `AVG`, `MIN`, `MAX`, `GROUP_CONCAT`
+- updates: `INSERT`, `DELETE`, `DROP`, `LOAD`, `CLEAR`
+- `CONSTRUCT`, `DESCRIBE`, `ASK`
+
+`ORDER BY` on a variable that is not selected is also rejected. `LIMIT` requires a non-negative integer.
+
+## Query resource caps
+
+`config :kylix, :query_limits` sets three caps:
+
+- `max_query_bytes` (default 16384)
+- `max_triple_patterns` (default 32)
+- `max_rows` (default 10000), applied to intermediate join rows and to the result
+
+Exceeding a cap returns `{:error, "query limit exceeded: ..."}`. `GET /query` maps that error to HTTP 400.
+
+## Querying over HTTP
+
+```bash
+curl -sS -G http://localhost:4000/query \
+  --data-urlencode 'q=SELECT ?activity WHERE { "entity:fig1" prov:wasGeneratedBy ?activity . }'
 ```
 
-### Query with Multiple Patterns
+A successful response is `{"status":"success","data":[...]}`. A rejected or unparsable query returns HTTP 400 with `{"status":"error","message":"Query failed: ..."}`.
 
-```sparql
-SELECT ?person ?interest
-WHERE {
-  ?person "knows" "Bob" .
-  ?person "likes" ?interest .
-}
-```
-This returns all interests of people who know Bob.
+The Fig1 queries live in `eval/queries/`. The Chiang Rai EPCIS queries live in `eval/epcis/queries/`.
 
-## Advanced Features
-
-### FILTER
-
-Filters limit results based on specified conditions:
-
-```sparql
-SELECT ?person ?interest
-WHERE {
-  ?person "likes" ?interest .
-  FILTER(?interest = "Coffee")
-}
-```
-
-### OPTIONAL
-
-The OPTIONAL keyword makes a pattern optional, similar to a LEFT JOIN in SQL:
-
-```sparql
-SELECT ?person ?friend ?email
-WHERE {
-  ?person "knows" ?friend .
-  OPTIONAL { ?friend "email" ?email }
-}
-```
-This returns all person-friend relationships, with email addresses where available.
-
-### UNION
-
-UNION combines results from alternative patterns:
-
-```sparql
-SELECT ?person ?relation ?target
-WHERE {
-  { ?person "knows" ?target } UNION { ?person "likes" ?target }
-}
-```
-This returns both "knows" and "likes" relationships.
-
-### Aggregation Functions
-
-SPARQL supports various aggregation functions:
-
-```sparql
-SELECT ?person (COUNT(?friend) AS ?friendCount)
-WHERE {
-  ?person "knows" ?friend
-} GROUP BY ?person
-```
-
-Available aggregation functions:
-- COUNT: Count values
-- SUM: Sum numeric values
-- AVG: Calculate average
-- MIN: Find minimum value
-- MAX: Find maximum value
-- GROUP_CONCAT: Concatenate values into a string
-
-### ORDER BY
-
-Order results by one or more variables:
-
-```sparql
-SELECT ?person ?friend
-WHERE {
-  ?person "knows" ?friend
-} ORDER BY ?person DESC(?friend)
-```
-
-### LIMIT and OFFSET
-
-Limit the number of results returned:
-
-```sparql
-SELECT ?s ?p ?o
-WHERE {
-  ?s ?p ?o
-} LIMIT 10 OFFSET 20
-```
-This returns results 21-30.
-
-## Advanced Query Examples
-
-### Finding Paths in the Graph
-
-```sparql
-SELECT ?person ?friendOfFriend
-WHERE {
-  ?person "knows" ?friend .
-  ?friend "knows" ?friendOfFriend .
-  FILTER(?person != ?friendOfFriend)
-}
-```
-This finds all friend-of-friend relationships.
-
-### Complex Analysis with Aggregation and Filtering
-
-```sparql
-SELECT ?person (COUNT(?friend) AS ?friendCount) (GROUP_CONCAT(?interest) AS ?interests)
-WHERE {
-  ?person "knows" ?friend .
-  OPTIONAL { ?person "likes" ?interest }
-  FILTER(?person != "Dave")
-} GROUP BY ?person
-  HAVING (COUNT(?friend) > 1)
-  ORDER BY DESC(?friendCount)
-  LIMIT 5
-```
-This finds the top 5 most connected people (except Dave), counting their friends and listing their interests.
-
-## Using SPARQL in Kylix
-
-### API Endpoint
-
-SPARQL queries can be executed against the Kylix blockchain via:
-
-```
-POST /api/sparql
-Content-Type: application/sparql-query
-
-SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 10
-```
-
-### Response Format
-
-Responses are returned in JSON format:
-
-```json
-{
-  "results": {
-    "bindings": [
-      {
-        "s": { "value": "Alice" },
-        "p": { "value": "knows" },
-        "o": { "value": "Bob" }
-      },
-      ...
-    ]
-  }
-}
-```
-
-## Performance Considerations
-
-- Use specific patterns rather than general ones when possible
-- Place the most selective patterns (those returning fewer results) first
-- Use FILTER clauses to reduce intermediate results
-- Limit the number of OPTIONAL patterns, as they can be expensive
-- For large result sets, use LIMIT and OFFSET for pagination
-
-## SPARQL and Blockchain Validation
-
-When querying transaction data, be aware of these blockchain-specific aspects:
-
-- Each transaction has validator, timestamp, and signature metadata
-- The query engine can access transaction chains via edge information
-- You can query transaction provenance and lineage
-
-Example query to find transaction chains:
-
-```sparql
-SELECT ?tx1 ?tx2 ?tx3
-WHERE {
-  ?tx1 "confirms" ?tx2 .
-  ?tx2 "confirms" ?tx3
-}
-```
-
-## Additional Resources
+## Additional resources
 
 - [SPARQL 1.1 Query Language Specification](https://www.w3.org/TR/sparql11-query/)
 - [RDF Primer](https://www.w3.org/TR/rdf11-primer/)
-- [Kylix API Documentation](https://example.com/kylix/api) (internal link)
+- [docs/ARCHITECTURE.md](ARCHITECTURE.md)

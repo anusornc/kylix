@@ -62,6 +62,39 @@ defmodule Kylix.API.HttpParserErrorsTest do
   end
 
   describe "unrelated exceptions" do
+    test "a non-parser exception raised at the parser stage surfaces as 500" do
+      :meck.new(Plug.Parsers, [:passthrough])
+
+      on_exit(fn ->
+        try do
+          :meck.unload(Plug.Parsers)
+        rescue
+          _ -> :ok
+        end
+      end)
+
+      :meck.expect(Plug.Parsers, :call, fn _conn, _opts ->
+        raise "parser stage boom"
+      end)
+
+      payload =
+        Jason.encode!(%{
+          "subject" => "entity:parser-boom",
+          "predicate" => "prov:wasGeneratedBy",
+          "object" => "activity:parser-boom",
+          "validator_id" => "integration_validator",
+          "signature" => "sig"
+        })
+
+      {status, body} = post("/transactions", "application/json", payload)
+
+      assert status == 500
+      refute status in [400, 413, 415]
+      refute body =~ "Malformed JSON"
+      refute body =~ "Request body too large"
+      refute body =~ "Unsupported media type"
+    end
+
     test "an unrelated exception is not turned into 400/413/415" do
       :meck.new(Kylix, [:passthrough])
 

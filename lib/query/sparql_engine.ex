@@ -4,103 +4,114 @@ defmodule Kylix.Query.SparqlEngine do
 
   Predicates and other compact names may use the `prov:`, `epcis:`, `cbv:`,
   `gs1:`, or `rdf:` prefixes. `PREFIX` declarations stay outside the subset.
+  Full IRIs in `<...>` are compared as the IRI text; prefixes are not expanded.
   """
 
   import NimbleParsec
+  import Kylix.Query.SparqlCombinators
 
-  whitespace = ascii_string([?\s, ?\n, ?\r, ?\t], min: 1)
-  optional_whitespace = ascii_string([?\s, ?\n, ?\r, ?\t], min: 0)
+  alias Kylix.Query.LineageLexer
 
-  ident = ascii_string([?a..?z, ?A..?Z, ?0..?9, ?_], min: 1)
-  curie_local = ascii_string([?a..?z, ?A..?Z, ?0..?9, ?_, ?-], min: 1)
-
-  variable =
-    ignore(string("?"))
-    |> concat(ident)
-    |> unwrap_and_tag(:variable)
-
-  quoted =
-    ignore(string("\""))
-    |> ascii_string([not: ?"], min: 1)
-    |> ignore(string("\""))
-    |> unwrap_and_tag(:literal)
-
-  prefix =
-    choice([
-      string("prov"),
-      string("epcis"),
-      string("cbv"),
-      string("gs1"),
-      string("rdf")
-    ])
-
-  curie =
-    prefix
-    |> ignore(string(":"))
-    |> concat(curie_local)
-    |> tag(:curie)
-
-  node = choice([variable, quoted, curie])
+  node = choice([variable(), quoted(), iri(), curie()])
 
   triple_pattern =
     node
-    |> ignore(whitespace)
+    |> ignore(whitespace())
     |> concat(node)
-    |> ignore(whitespace)
+    |> ignore(whitespace())
     |> concat(node)
-    |> ignore(optional_whitespace)
+    |> ignore(optional_whitespace())
     |> optional(ignore(string(".")))
-    |> ignore(optional_whitespace)
+    |> ignore(optional_whitespace())
     |> tag(:triple)
 
   aggregate =
     ignore(string("("))
-    |> ignore(string("COUNT"))
+    |> ignore(optional_whitespace())
+    |> ignore(ci_kw("COUNT"))
+    |> ignore(optional_whitespace())
     |> ignore(string("("))
-    |> concat(variable)
+    |> ignore(optional_whitespace())
+    |> concat(variable())
+    |> ignore(optional_whitespace())
     |> ignore(string(")"))
-    |> ignore(whitespace)
-    |> ignore(string("AS"))
-    |> ignore(whitespace)
-    |> concat(variable)
+    |> ignore(whitespace())
+    |> ignore(ci_kw("AS"))
+    |> ignore(whitespace())
+    |> concat(variable())
+    |> ignore(optional_whitespace())
     |> ignore(string(")"))
     |> tag(:aggregate)
 
   select_item =
-    choice([aggregate, variable])
-    |> ignore(optional_whitespace)
+    choice([aggregate, variable()])
+    |> ignore(optional_whitespace())
 
   select_clause =
-    ignore(string("SELECT"))
-    |> ignore(whitespace)
+    ignore(ci_kw("SELECT"))
+    |> ignore(whitespace())
     |> times(select_item, min: 1)
     |> tag(:select)
 
   where_clause =
-    ignore(string("WHERE"))
-    |> ignore(whitespace)
+    ignore(ci_kw("WHERE"))
+    |> ignore(whitespace())
     |> ignore(string("{"))
-    |> ignore(optional_whitespace)
+    |> ignore(optional_whitespace())
     |> times(triple_pattern, min: 1)
-    |> ignore(optional_whitespace)
+    |> ignore(optional_whitespace())
     |> ignore(string("}"))
     |> tag(:where)
 
   group_by_clause =
-    ignore(string("GROUP BY"))
-    |> ignore(whitespace)
+    ignore(ci_kw("GROUP"))
+    |> ignore(whitespace())
+    |> ignore(ci_kw("BY"))
+    |> ignore(whitespace())
     |> times(
-      ignore(optional_whitespace) |> concat(variable) |> ignore(optional_whitespace),
+      ignore(optional_whitespace()) |> concat(variable()) |> ignore(optional_whitespace()),
       min: 1
     )
     |> tag(:group_by)
 
+  order_direction =
+    choice([
+      ci_kw("ASC") |> replace(:asc),
+      ci_kw("DESC") |> replace(:desc)
+    ])
+
+  order_by_clause =
+    ignore(ci_kw("ORDER"))
+    |> ignore(whitespace())
+    |> ignore(ci_kw("BY"))
+    |> ignore(whitespace())
+    |> choice([
+      order_direction
+      |> ignore(optional_whitespace())
+      |> ignore(string("("))
+      |> ignore(optional_whitespace())
+      |> concat(variable())
+      |> ignore(optional_whitespace())
+      |> ignore(string(")")),
+      replace(empty(), :asc) |> concat(variable())
+    ])
+    |> tag(:order_by)
+
+  limit_clause =
+    ignore(ci_kw("LIMIT"))
+    |> ignore(whitespace())
+    |> concat(integer_literal())
+    |> tag(:limit)
+
   lineage_query =
-    select_clause
-    |> ignore(optional_whitespace)
+    optional(ignore(whitespace()))
+    |> concat(select_clause)
+    |> ignore(optional_whitespace())
     |> concat(where_clause)
-    |> ignore(optional_whitespace)
-    |> optional(concat(group_by_clause, ignore(optional_whitespace)))
+    |> ignore(optional_whitespace())
+    |> optional(concat(group_by_clause, ignore(optional_whitespace())))
+    |> optional(concat(order_by_clause, ignore(optional_whitespace())))
+    |> optional(concat(limit_clause, ignore(optional_whitespace())))
     |> eos()
 
   defparsecp(:parse_query, lineage_query)
@@ -108,50 +119,20 @@ defmodule Kylix.Query.SparqlEngine do
   def execute(query) do
     query = query |> ensure_utf8_encoding() |> String.trim()
 
-    case lineage_subset(query) do
-      {:error, reason} ->
-        {:error, reason}
-
-      :ok ->
-        case parse_lineage(query) do
-          {:ok, parsed} -> evaluate(parsed)
-          {:error, reason} -> {:error, reason}
-        end
+    with :ok <- check_query_bytes(query),
+         :ok <- LineageLexer.check(query),
+         {:ok, parsed} <- parse_lineage(query) do
+      evaluate(parsed)
     end
   rescue
     e ->
       {:error, "Query execution error: #{Exception.message(e)}"}
   end
 
-  defp lineage_subset(query) do
-    cond do
-      Regex.match?(~r/\bSELECT\s+\*/i, query) ->
-        {:error, "SELECT * is not in the lineage suite"}
-
-      match =
-          Regex.run(
-            ~r/\b(PREFIX|BASE|CONSTRUCT|DESCRIBE|ASK|OPTIONAL|UNION|FILTER|HAVING|DELETE|INSERT|DROP|LOAD|CLEAR|ORDER\s+BY|LIMIT|OFFSET|SUM|AVG|MIN|MAX|GROUP_CONCAT|DISTINCT)\b/i,
-            query
-          ) ->
-        {:error, "#{hd(match)} is not in the lineage suite"}
-
-      Regex.match?(~r/\w+:\w+\s*[+*]|\w+:\w+\s*\/\s*\w+:/, query) ->
-        {:error, "property paths are not in the lineage suite"}
-
-      not Regex.match?(~r/\ASELECT\b/, query) ->
-        {:error, "not in the lineage suite"}
-
-      true ->
-        :ok
-    end
-  end
-
   defp parse_lineage(query) do
-    normalized = query |> String.trim() |> String.replace(~r/\s+/, " ")
-
-    case parse_query(normalized) do
+    case parse_query(query) do
       {:ok, parsed, "", _, _, _} ->
-        {:ok, convert(parsed)}
+        convert(parsed)
 
       {:ok, _, rest, _, _, _} ->
         {:error, "Failed to parse entire query. Stopped at: #{rest}"}
@@ -165,12 +146,23 @@ defmodule Kylix.Query.SparqlEngine do
     {variables, aggregates} = process_select(Keyword.get(parsed, :select, []))
     patterns = process_where(Keyword.get(parsed, :where, []))
 
-    %{
-      variables: variables,
-      patterns: patterns,
-      aggregates: aggregates,
-      group_by: process_group_by(Keyword.get(parsed, :group_by))
-    }
+    group_by = process_group_by(Keyword.get(parsed, :group_by))
+
+    with {:ok, patterns} <- patterns,
+         :ok <- check_pattern_count(patterns),
+         :ok <- validate_grouping(variables, aggregates, group_by),
+         {:ok, order_by} <- process_order_by(Keyword.get(parsed, :order_by), variables),
+         {:ok, limit} <- process_limit(Keyword.get(parsed, :limit)) do
+      {:ok,
+       %{
+         variables: variables,
+         patterns: patterns,
+         aggregates: aggregates,
+         group_by: group_by,
+         order_by: order_by,
+         limit: limit
+       }}
+    end
   end
 
   defp process_select(items) do
@@ -188,53 +180,139 @@ defmodule Kylix.Query.SparqlEngine do
   end
 
   defp process_where(items) do
-    Enum.flat_map(items, fn
-      {:triple, [s, p, o]} ->
-        [%{s: process_node(s), p: process_node(p), o: process_node(o)}]
+    Enum.reduce_while(items, {:ok, []}, fn
+      {:triple, [s, p, o]}, {:ok, acc} ->
+        with {:ok, s} <- process_node(s),
+             {:ok, p} <- process_node(p),
+             {:ok, o} <- process_node(o) do
+          {:cont, {:ok, acc ++ [%{s: s, p: p, o: o}]}}
+        else
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
 
-      _ ->
-        []
+      _, acc ->
+        {:cont, acc}
     end)
   end
 
   defp process_group_by(nil), do: []
   defp process_group_by(items), do: Enum.map(items, fn {:variable, var} -> var end)
 
-  defp process_node({:variable, var}), do: "?" <> var
-  defp process_node({:literal, value}), do: value
-  defp process_node({:curie, [prefix, local]}), do: prefix <> ":" <> local
-  defp process_node(_), do: nil
+  defp process_order_by(nil, _variables), do: {:ok, nil}
+
+  defp process_order_by([direction, {:variable, var}], variables)
+       when direction in [:asc, :desc] do
+    if var in variables do
+      {:ok, %{variable: var, direction: direction}}
+    else
+      {:error, "ORDER BY #{var} is not in the lineage suite"}
+    end
+  end
+
+  defp process_order_by(_, _), do: {:error, "ORDER BY is not in the lineage suite"}
+
+  defp process_limit(nil), do: {:ok, nil}
+
+  defp process_limit([digits]) when is_binary(digits) do
+    if digits == "0" or not String.starts_with?(digits, "0") do
+      {:ok, String.to_integer(digits)}
+    else
+      {:error, "LIMIT requires a non-negative integer"}
+    end
+  end
+
+  defp process_limit(_), do: {:error, "LIMIT requires a non-negative integer"}
+
+  defp process_node({:variable, var}), do: {:ok, "?" <> var}
+  defp process_node({:iri, value}), do: {:ok, value}
+  defp process_node({:curie, [prefix, local]}), do: {:ok, prefix <> ":" <> local}
+
+  defp process_node({:quoted_raw, raw}) do
+    case decode_quoted(raw) do
+      {:ok, value} -> {:ok, value}
+      :error -> {:error, "Parse error: invalid string escape, at: #{inspect(raw)}"}
+    end
+  end
+
+  defp process_node(_), do: {:error, "Parse error: invalid node, at: "}
+
+  defp decode_quoted(raw), do: decode_quoted(raw, [])
+
+  defp decode_quoted(<<>>, acc) do
+    {:ok, acc |> Enum.reverse() |> List.to_string()}
+  end
+
+  defp decode_quoted(<<"\\\"", rest::binary>>, acc), do: decode_quoted(rest, [?" | acc])
+  defp decode_quoted(<<"\\'", rest::binary>>, acc), do: decode_quoted(rest, [?' | acc])
+  defp decode_quoted(<<"\\\\", rest::binary>>, acc), do: decode_quoted(rest, [?\\ | acc])
+  defp decode_quoted(<<"\\t", rest::binary>>, acc), do: decode_quoted(rest, [?\t | acc])
+  defp decode_quoted(<<"\\b", rest::binary>>, acc), do: decode_quoted(rest, [?\b | acc])
+  defp decode_quoted(<<"\\n", rest::binary>>, acc), do: decode_quoted(rest, [?\n | acc])
+  defp decode_quoted(<<"\\r", rest::binary>>, acc), do: decode_quoted(rest, [?\r | acc])
+  defp decode_quoted(<<"\\f", rest::binary>>, acc), do: decode_quoted(rest, [?\f | acc])
+
+  defp decode_quoted(<<"\\u", hex::binary-size(4), rest::binary>>, acc) do
+    decode_uchar(hex, rest, acc)
+  end
+
+  defp decode_quoted(<<"\\U", hex::binary-size(8), rest::binary>>, acc) do
+    decode_uchar(hex, rest, acc)
+  end
+
+  defp decode_quoted(<<"\\", _::binary>>, _acc), do: :error
+
+  defp decode_quoted(<<c::utf8, rest::binary>>, acc), do: decode_quoted(rest, [c | acc])
+  defp decode_quoted(_, _), do: :error
+
+  defp decode_uchar(hex, rest, acc) do
+    case Integer.parse(hex, 16) do
+      {code, ""} when code in 0..0x10FFFF and code not in 0xD800..0xDFFF ->
+        decode_quoted(rest, [code | acc])
+
+      _ ->
+        :error
+    end
+  end
 
   defp evaluate(query) do
-    rows =
-      query.patterns
-      |> bgp()
-      |> apply_aggregations(query.aggregates, query.group_by)
-
-    project(rows, query.variables)
+    with {:ok, rows} <- bgp(query.patterns),
+         {:ok, rows} <- cap_rows(apply_aggregations(rows, query.aggregates, query.group_by)),
+         {:ok, rows} <- cap_rows(apply_order(rows, query.order_by)),
+         {:ok, rows} <- cap_rows(apply_limit(rows, query.limit)) do
+      project(rows, query.variables)
+    end
   end
 
   defp bgp(patterns) do
-    Enum.reduce(patterns, [%{}], fn pattern, solutions ->
-      Enum.flat_map(solutions, fn solution ->
-        {s, p, o} = {
-          bound(pattern.s, solution),
-          bound(pattern.p, solution),
-          bound(pattern.o, solution)
-        }
+    Enum.reduce_while(patterns, {:ok, [%{}]}, fn pattern, {:ok, solutions} ->
+      next = join_pattern(solutions, pattern)
 
-        case Kylix.Storage.query({s, p, o}) do
-          {:ok, results} ->
-            results
-            |> Enum.map(&triple_data/1)
-            |> Enum.reject(&is_nil/1)
-            |> Enum.map(&merge_triple(solution, pattern, &1))
-            |> Enum.reject(&is_nil/1)
+      case cap_rows(next) do
+        {:ok, rows} -> {:cont, {:ok, rows}}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
 
-          _ ->
-            []
-        end
-      end)
+  defp join_pattern(solutions, pattern) do
+    Enum.flat_map(solutions, fn solution ->
+      {s, p, o} = {
+        bound(pattern.s, solution),
+        bound(pattern.p, solution),
+        bound(pattern.o, solution)
+      }
+
+      case Kylix.Storage.query({s, p, o}) do
+        {:ok, results} ->
+          results
+          |> Enum.map(&triple_data/1)
+          |> Enum.reject(&is_nil/1)
+          |> Enum.map(&merge_triple(solution, pattern, &1))
+          |> Enum.reject(&is_nil/1)
+
+        _ ->
+          []
+      end
     end)
   end
 
@@ -303,6 +381,70 @@ defmodule Kylix.Query.SparqlEngine do
         Map.put(acc, agg.alias, n)
       end)
     end)
+  end
+
+  defp apply_order(rows, nil), do: rows
+
+  defp apply_order(rows, %{variable: var, direction: direction}) do
+    Enum.sort_by(rows, &Map.get(&1, var), direction)
+  end
+
+  defp apply_limit(rows, nil), do: rows
+  defp apply_limit(rows, n) when is_integer(n) and n >= 0, do: Enum.take(rows, n)
+
+  defp check_query_bytes(query) do
+    max_bytes = query_limit(:max_query_bytes)
+
+    if byte_size(query) > max_bytes do
+      {:error, "query limit exceeded: query byte size"}
+    else
+      :ok
+    end
+  end
+
+  defp check_pattern_count(patterns) do
+    max_patterns = query_limit(:max_triple_patterns)
+
+    if length(patterns) > max_patterns do
+      {:error, "query limit exceeded: triple pattern count"}
+    else
+      :ok
+    end
+  end
+
+  defp cap_rows(rows) do
+    max_rows = query_limit(:max_rows)
+
+    if length(rows) > max_rows do
+      {:error, "query limit exceeded: row count"}
+    else
+      {:ok, rows}
+    end
+  end
+
+  defp validate_grouping(_variables, [], _group_by), do: :ok
+
+  defp validate_grouping(variables, aggregates, group_by) do
+    aliases = MapSet.new(Enum.map(aggregates, & &1.alias))
+    grouped = MapSet.new(group_by)
+
+    case Enum.find(variables, fn var ->
+           not MapSet.member?(aliases, var) and not MapSet.member?(grouped, var)
+         end) do
+      nil ->
+        :ok
+
+      var ->
+        {:error, "projected variable ?#{var} must appear in GROUP BY when aggregates are present"}
+    end
+  end
+
+  defp query_limit(key) do
+    defaults = [max_query_bytes: 16_384, max_triple_patterns: 32, max_rows: 10_000]
+
+    :kylix
+    |> Application.get_env(:query_limits, defaults)
+    |> Keyword.get(key, Keyword.fetch!(defaults, key))
   end
 
   defp project(rows, variables) do
