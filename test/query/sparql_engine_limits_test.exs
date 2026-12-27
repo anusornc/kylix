@@ -53,6 +53,48 @@ defmodule Kylix.Query.SparqlEngineLimitsTest do
     assert {:error, "query limit exceeded: row count"} = SparqlEngine.execute(cartesian)
   end
 
+  test "row cap stops a Cartesian join before all candidate rows are materialized" do
+    put_limits(max_rows: 501)
+
+    for i <- 1..500 do
+      store("s#{i}", "gs1:blow500", "o#{i}")
+    end
+
+    {:ok, counter} = Agent.start_link(fn -> 0 end)
+    :meck.new(Kylix.Storage, [:passthrough])
+
+    on_exit(fn ->
+      try do
+        :meck.unload(Kylix.Storage)
+      rescue
+        _ -> :ok
+      end
+
+      if Process.alive?(counter), do: Agent.stop(counter)
+    end)
+
+    :meck.expect(Kylix.Storage, :query, fn pattern ->
+      result = :meck.passthrough([pattern])
+
+      case result do
+        {:ok, rows} -> Agent.update(counter, &(&1 + length(rows)))
+        _ -> :ok
+      end
+
+      result
+    end)
+
+    query = "SELECT ?a ?x ?b ?y WHERE { ?a gs1:blow500 ?x . ?b gs1:blow500 ?y }"
+    assert {:error, "query limit exceeded: row count"} = SparqlEngine.execute(query)
+
+    materialized = Agent.get(counter, & &1)
+    # First pattern returns 500 rows. The second pattern is queried per left
+    # row and returns 500 matches each. A full join would materialize
+    # 500 + 500*500 = 250_500 storage rows. Early stop must stay far below that.
+    assert materialized < 5_000
+    assert materialized >= 500
+  end
+
   defp put_limits(overrides) do
     current = Application.get_env(:kylix, :query_limits, [])
     Application.put_env(:kylix, :query_limits, Keyword.merge(current, overrides))

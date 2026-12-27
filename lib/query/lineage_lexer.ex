@@ -45,7 +45,7 @@ defmodule Kylix.Query.LineageLexer do
     scan(next, mark_seen(state))
   end
 
-  defp scan(<<c, _rest::binary>>, _state) when c in [?*, ?+, ?/] do
+  defp scan(<<c, _rest::binary>>, _state) when c in [?*, ?+, ?/, ?|, ?^] do
     {:error, "property paths are not in the lineage suite"}
   end
 

@@ -108,7 +108,7 @@ These forms return an error whose message includes `not in the lineage suite`:
 - `max_triple_patterns` (default 32)
 - `max_rows` (default 10000), applied to intermediate join rows and to the result
 
-Exceeding a cap returns `{:error, "query limit exceeded: ..."}`. `GET /query` maps that error to HTTP 400.
+Exceeding a cap returns `{:error, "query limit exceeded: ..."}`. `GET /query` maps that error to HTTP 400. The row cap is checked while joins run, so a Cartesian product stops as soon as the intermediate count exceeds `max_rows`.
 
 ## Querying over HTTP
 
@@ -118,6 +118,8 @@ curl -sS -G http://localhost:4000/query \
 ```
 
 A successful response is `{"status":"success","data":[...]}`. A rejected or unparsable query returns HTTP 400 with `{"status":"error","message":"Query failed: ..."}`.
+
+`GET /query` puts the query in the request line. Cowboy rejects a request line longer than its default 8,000-byte limit with an empty HTTP 414 before the engine's 16,384-byte cap can run. There is no `POST /query` endpoint. Keep HTTP queries short enough for that request-line limit; `SparqlEngine.execute/1` still applies `max_query_bytes` to queries that reach the engine.
 
 The Fig1 queries live in `eval/queries/`. The Chiang Rai EPCIS queries live in `eval/epcis/queries/`.
 

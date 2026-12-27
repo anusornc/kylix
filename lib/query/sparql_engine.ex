@@ -284,36 +284,74 @@ defmodule Kylix.Query.SparqlEngine do
   end
 
   defp bgp(patterns) do
-    Enum.reduce_while(patterns, {:ok, [%{}]}, fn pattern, {:ok, solutions} ->
-      next = join_pattern(solutions, pattern)
+    max_rows = query_limit(:max_rows)
 
-      case cap_rows(next) do
+    Enum.reduce_while(patterns, {:ok, [%{}]}, fn pattern, {:ok, solutions} ->
+      case join_pattern(solutions, pattern, max_rows) do
         {:ok, rows} -> {:cont, {:ok, rows}}
         {:error, reason} -> {:halt, {:error, reason}}
       end
     end)
   end
 
-  defp join_pattern(solutions, pattern) do
-    Enum.flat_map(solutions, fn solution ->
-      {s, p, o} = {
-        bound(pattern.s, solution),
-        bound(pattern.p, solution),
-        bound(pattern.o, solution)
-      }
-
-      case Kylix.Storage.query({s, p, o}) do
-        {:ok, results} ->
-          results
-          |> Enum.map(&triple_data/1)
-          |> Enum.reject(&is_nil/1)
-          |> Enum.map(&merge_triple(solution, pattern, &1))
-          |> Enum.reject(&is_nil/1)
-
-        _ ->
-          []
-      end
+  defp join_pattern(solutions, pattern, max_rows) do
+    solutions
+    |> Enum.reduce_while({0, []}, fn solution, {count, acc} ->
+      join_solution(solution, pattern, count, acc, max_rows)
     end)
+    |> case do
+      {:error, reason} -> {:error, reason}
+      {_count, rows} -> {:ok, Enum.reverse(rows)}
+    end
+  end
+
+  defp join_solution(solution, pattern, count, acc, max_rows) do
+    {s, p, o} = {
+      bound(pattern.s, solution),
+      bound(pattern.p, solution),
+      bound(pattern.o, solution)
+    }
+
+    case Kylix.Storage.query({s, p, o}) do
+      {:ok, results} ->
+        merge_until_cap(results, solution, pattern, count, acc, max_rows)
+
+      _ ->
+        {:cont, {count, acc}}
+    end
+  end
+
+  defp merge_until_cap(results, solution, pattern, count, acc, max_rows) do
+    Enum.reduce_while(results, {count, acc}, fn result, {count, acc} ->
+      merge_candidate(result, solution, pattern, count, acc, max_rows)
+    end)
+    |> case do
+      {:error, reason} -> {:halt, {:error, reason}}
+      next -> {:cont, next}
+    end
+  end
+
+  defp merge_candidate(result, solution, pattern, count, acc, max_rows) do
+    case triple_data(result) do
+      nil ->
+        {:cont, {count, acc}}
+
+      data ->
+        case merge_triple(solution, pattern, data) do
+          nil -> {:cont, {count, acc}}
+          merged -> keep_or_halt(merged, count, acc, max_rows)
+        end
+    end
+  end
+
+  defp keep_or_halt(merged, count, acc, max_rows) do
+    count = count + 1
+
+    if count > max_rows do
+      {:halt, {:error, "query limit exceeded: row count"}}
+    else
+      {:cont, {count, [merged | acc]}}
+    end
   end
 
   defp bound("?" <> var, solution), do: Map.get(solution, var)
