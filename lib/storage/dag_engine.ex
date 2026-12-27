@@ -81,8 +81,11 @@ defmodule Kylix.Storage.DAGEngine do
   end
 
   defp insert_node(node_id, data) do
-    :ets.insert(@table, {node_id, data})
-
+    # Readers resolve indexed queries by looking up an index and then @table.
+    # Publish index entries first so a concurrent reader cannot observe a row
+    # that is missing from its indexes. lookup_index/2 drops an index hit whose
+    # row is not yet in @table. Unbound queries scan @table, so writing the row
+    # last also keeps those readers from seeing an unindexed node.
     if Map.has_key?(data, :subject) do
       :ets.insert(@subject_index, {data.subject, node_id})
     end
@@ -94,6 +97,8 @@ defmodule Kylix.Storage.DAGEngine do
     if Map.has_key?(data, :object) do
       :ets.insert(@object_index, {data.object, node_id})
     end
+
+    :ets.insert(@table, {node_id, data})
   end
 
   @impl true

@@ -45,6 +45,18 @@ defmodule Kylix.Storage.DAGEngineTest do
     assert {:error, :invalid_data} = DAGEngine.store("triple")
   end
 
+  test "store publishes index entries for a node that query can resolve" do
+    assert {:ok, "1"} = DAGEngine.store(%{subject: "s", predicate: "p", object: "o"})
+
+    # insert_node writes indexes before @table so a reader cannot observe a
+    # row without its index entries. After store returns, both sides are present.
+    assert :ets.lookup(:subject_index, "s") == [{"s", "1"}]
+    assert :ets.lookup(:predicate_index, "p") == [{"p", "1"}]
+    assert :ets.lookup(:object_index, "o") == [{"o", "1"}]
+    assert :ets.lookup(:dag_nodes, "1") == [{"1", %{subject: "s", predicate: "p", object: "o"}}]
+    assert {:ok, [{"1", _, []}]} = DAGEngine.query({"s", "p", "o"})
+  end
+
   test "shared predicate inserts stay queryable" do
     ids =
       Enum.map(1..50, fn i ->

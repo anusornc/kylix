@@ -129,6 +129,26 @@ defmodule Kylix.Storage.PersistentDAGEngineTest do
     assert length(all) == 3
   end
 
+  test "does not reuse a quarantined highest id after two restarts", %{db_path: db_path} do
+    write_node(db_path, "1", %{subject: "s1", predicate: "p", object: "o1"})
+    File.write!(Path.join([db_path, "nodes", "2.bin"]), <<1, 2, 3, 4, 5>>)
+
+    start_engine!(db_path)
+    assert File.exists?(Path.join([db_path, "quarantine", "2.bin"]))
+    stop_supervised!(PersistentDAGEngine)
+
+    start_engine!(db_path)
+    stop_supervised!(PersistentDAGEngine)
+
+    start_engine!(db_path)
+
+    assert {:ok, "3"} =
+             PersistentDAGEngine.store(%{subject: "s3", predicate: "p", object: "o3"})
+
+    refute File.exists?(Path.join([db_path, "nodes", "2.bin"]))
+    assert File.exists?(Path.join([db_path, "nodes", "3.bin"]))
+  end
+
   test "next_id continues after restart without clobbering existing files", %{db_path: db_path} do
     start_engine!(db_path)
 
