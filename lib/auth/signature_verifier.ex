@@ -15,8 +15,8 @@ defmodule Kylix.Auth.SignatureVerifier do
 
   ## Returns
 
-  - :ok if signature is valid
-  - {:error, reason} otherwise
+  - `:ok` if signature is valid
+  - `{:error, reason}` otherwise
   """
   def verify(data, signature, public_key) do
     # Hash the data first (SHA-256 is commonly used)
@@ -66,8 +66,8 @@ defmodule Kylix.Auth.SignatureVerifier do
 
   ## Returns
 
-  - {:ok, {public_key, private_key}} on success
-  - {:error, reason} on failure
+  - `{:ok, {public_key, private_key}}` on success
+  - `{:error, reason}` on failure
   """
   def generate_test_key_pair do
     {public_key, private_key} = :crypto.generate_key(:rsa, {2048, 65_537})
