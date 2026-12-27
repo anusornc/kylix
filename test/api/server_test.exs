@@ -63,17 +63,15 @@ defmodule Kylix.API.ServerTest do
 
     children = Supervisor.which_children(sup_pid)
     assert length(children) == 1
-    [{_, _, :supervisor, [:ranch_embedded_sup]}] = children
+    [{KylixWeb.Endpoint, pid, :supervisor, [KylixWeb.Endpoint]}] = children
+    assert is_pid(pid)
   end
 
-  test "stop/0 shuts down the Cowboy listener" do
-    # we need to make sure the server is fully started
+  test "stop/0 shuts down the Endpoint listener" do
     {:ok, pid} = Server.start_link(port: 4003)
 
-    # Wait for the initialization to complete
     _ = :sys.get_state(pid)
 
-    # Call stop
     res = Server.stop()
     assert res == :ok or res == {:error, :not_found}
   end

@@ -2,7 +2,6 @@ defmodule Kylix.API.Router do
   use Plug.Router
   require Logger
 
-  alias Kylix.API.Dashboard
   alias Kylix.Query.SparqlEngine
 
   @json_parser_opts Plug.Parsers.init(
@@ -87,13 +86,6 @@ defmodule Kylix.API.Router do
           message: "Invalid parameters. Required: validator_id, pubkey, known_by"
         })
     end
-  end
-
-  # Route for simple web dashboard
-  get "/" do
-    conn
-    |> put_resp_content_type("text/html")
-    |> send_resp(200, Dashboard.render())
   end
 
   # Pattern match for all unmatched routes

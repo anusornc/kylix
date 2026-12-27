@@ -44,6 +44,7 @@ defmodule Kylix.Application do
   defp children(config, validators) do
     [
       persist_child(config),
+      {Phoenix.PubSub, name: Kylix.PubSub},
       {Kylix.BlockchainServer, [validators: validators, config_dir: config.validators_dir]},
       if Application.get_env(:kylix, :start_api_server, true) do
         {Kylix.API.Server, [port: config.api_port]}
