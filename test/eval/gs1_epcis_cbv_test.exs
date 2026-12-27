@@ -19,7 +19,15 @@ defmodule Kylix.Eval.Gs1EpcisCbvTest do
     :ok
   end
 
-  test "records the canonical EPCIS/CBV fixture" do
+  test "demo fixture triples pass the active ontology profiles" do
+    facts = @fixture_path |> File.read!() |> Jason.decode!()
+
+    Enum.each(facts, fn fact ->
+      assert :ok = Kylix.Ontology.validate_triple(fact["s"], fact["p"], fact["o"])
+    end)
+  end
+
+  test "records the canonical EPCIS/CBV fixture through add_transaction" do
     facts = @fixture_path |> File.read!() |> Jason.decode!()
     assert length(facts) == 43
 
@@ -29,10 +37,10 @@ defmodule Kylix.Eval.Gs1EpcisCbvTest do
     assert length(results) == 43
   end
 
-  test "answers a quoted epcis:bizStep question" do
+  test "answers an epcis:bizStep question" do
     query = """
     SELECT ?step
-    WHERE { "#{@commission}" "epcis:bizStep" ?step . }
+    WHERE { "#{@commission}" epcis:bizStep ?step . }
     """
 
     assert {:ok, [%{"step" => "cbv:BizStep-commissioning"}]} = SparqlEngine.execute(query)
@@ -41,7 +49,7 @@ defmodule Kylix.Eval.Gs1EpcisCbvTest do
   test "answers a shipping event question" do
     query = """
     SELECT ?event
-    WHERE { ?event "epcis:bizStep" "cbv:BizStep-shipping" . }
+    WHERE { ?event epcis:bizStep cbv:BizStep-shipping . }
     """
 
     assert {:ok, [%{"event" => @ship}]} = SparqlEngine.execute(query)
@@ -50,7 +58,7 @@ defmodule Kylix.Eval.Gs1EpcisCbvTest do
   test "answers a pack disposition question" do
     query = """
     SELECT ?disposition
-    WHERE { "https://example.org/kylix/demo/evt/05-retail-sell" "epcis:disposition" ?disposition . }
+    WHERE { "https://example.org/kylix/demo/evt/05-retail-sell" epcis:disposition ?disposition . }
     """
 
     assert {:ok, [%{"disposition" => "cbv:Disp-retail_sold"}]} = SparqlEngine.execute(query)
@@ -59,7 +67,7 @@ defmodule Kylix.Eval.Gs1EpcisCbvTest do
   test "finds events that list the traced pack" do
     query = """
     SELECT ?event
-    WHERE { ?event "epcis:epcList" "#{@pack}" . }
+    WHERE { ?event epcis:epcList "#{@pack}" . }
     """
 
     assert {:ok, rows} = SparqlEngine.execute(query)
