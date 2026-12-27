@@ -15,17 +15,15 @@ defmodule KylixTest do
   end
 
   describe "signed Transaction accept" do
-    test "accepts a correctly signed Transaction from a member Validator", %{
-      public_key: public_key,
-      private_key: private_key
-    } do
-      Attester.seed("member_attester", public_key)
+    test "accepts a correctly signed Transaction from a member Validator" do
+      {member_pub, member_priv} = Attester.generate_keys()
+      Attester.seed("member_attester", member_pub)
 
       subject = "subject-member"
       predicate = "predicate"
       object = "object"
-      tx_hash = hash_transaction(subject, predicate, object, "member_attester")
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload(subject, predicate, object, "member_attester")
+      signature = sign(payload, member_priv)
 
       assert {:ok, tx_id} =
                Kylix.add_transaction(subject, predicate, object, "member_attester", signature)
@@ -33,17 +31,15 @@ defmodule KylixTest do
       assert is_binary(tx_id)
     end
 
-    test "signature still verifies after accept-time moves", %{
-      public_key: public_key,
-      private_key: private_key
-    } do
+    test "signature still verifies after accept-time moves" do
+      {public_key, private_key} = Attester.generate_keys()
       Attester.seed("clock_attester", public_key)
 
       subject = "subject-clock"
       predicate = "predicate"
       object = "object"
-      tx_hash = hash_transaction(subject, predicate, object, "clock_attester")
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload(subject, predicate, object, "clock_attester")
+      signature = sign(payload, private_key)
 
       Process.sleep(10)
 
@@ -51,17 +47,15 @@ defmodule KylixTest do
                Kylix.add_transaction(subject, predicate, object, "clock_attester", signature)
     end
 
-    test "rejects a Transaction whose signature does not match the statement", %{
-      public_key: public_key,
-      private_key: private_key
-    } do
+    test "rejects a Transaction whose signature does not match the statement" do
+      {public_key, private_key} = Attester.generate_keys()
       Attester.seed("bad_sig_attester", public_key)
 
       subject = "subject-good"
       predicate = "predicate"
       object = "object"
-      other_hash = hash_transaction("subject-other", predicate, object, "bad_sig_attester")
-      bad_signature = sign(other_hash, private_key)
+      other_payload = transaction_payload("subject-other", predicate, object, "bad_sig_attester")
+      bad_signature = sign(other_payload, private_key)
 
       assert {:error, :invalid_signature} =
                Kylix.add_transaction(
@@ -80,8 +74,8 @@ defmodule KylixTest do
       attester: attester
     } do
       unique_subject = "subject-#{System.monotonic_time()}"
-      tx_hash = hash_transaction(unique_subject, "predicate", "object", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload(unique_subject, "predicate", "object", attester)
+      signature = sign(payload, private_key)
 
       assert {:ok, tx_id} =
                Kylix.add_transaction(unique_subject, "predicate", "object", attester, signature)
@@ -92,8 +86,8 @@ defmodule KylixTest do
 
   describe "add transaction with invalid validator" do
     test "add transaction with invalid validator", %{private_key: private_key} do
-      tx_hash = hash_transaction("subject", "predicate", "object", "unknown_agent")
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload("subject", "predicate", "object", "unknown_agent")
+      signature = sign(payload, private_key)
 
       assert {:error, :unknown_validator} =
                Kylix.add_transaction("subject", "predicate", "object", "unknown_agent", signature)
@@ -108,8 +102,8 @@ defmodule KylixTest do
       subject = "subject-vouched"
       predicate = "predicate"
       object = "object"
-      tx_hash = hash_transaction(subject, predicate, object, vouched)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload(subject, predicate, object, vouched)
+      signature = sign(payload, private_key)
 
       assert {:ok, tx_id} =
                Kylix.add_transaction(subject, predicate, object, vouched, signature)
@@ -128,8 +122,8 @@ defmodule KylixTest do
       subject = "subject-listed"
       predicate = "predicate"
       object = "object"
-      tx_hash = hash_transaction(subject, predicate, object, vouched)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload(subject, predicate, object, vouched)
+      signature = sign(payload, private_key)
 
       assert {:ok, _tx_id} =
                Kylix.add_transaction(subject, predicate, object, vouched, signature)
@@ -139,8 +133,8 @@ defmodule KylixTest do
       {public_key, private_key} = Attester.generate_keys()
       member = Attester.seed("repeat_attester", public_key)
 
-      first_hash = hash_transaction("subject-repeat-1", "predicate", "object", member)
-      first_signature = sign(first_hash, private_key)
+      first_payload = transaction_payload("subject-repeat-1", "predicate", "object", member)
+      first_signature = sign(first_payload, private_key)
 
       assert {:ok, _tx1} =
                Kylix.add_transaction(
@@ -151,8 +145,8 @@ defmodule KylixTest do
                  first_signature
                )
 
-      second_hash = hash_transaction("subject-repeat-2", "predicate", "object", member)
-      second_signature = sign(second_hash, private_key)
+      second_payload = transaction_payload("subject-repeat-2", "predicate", "object", member)
+      second_signature = sign(second_payload, private_key)
 
       assert {:ok, _tx2} =
                Kylix.add_transaction(

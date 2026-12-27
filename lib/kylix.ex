@@ -13,7 +13,7 @@ defmodule Kylix do
     Kylix.BlockchainServer.get_validators()
   end
 
-  def add_validator(validator_id, pubkey, known_by) do
-    Kylix.BlockchainServer.add_validator(validator_id, pubkey, known_by)
+  def add_validator(validator_id, pubkey, known_by, signature) do
+    Kylix.BlockchainServer.add_validator(validator_id, pubkey, known_by, signature)
   end
 end

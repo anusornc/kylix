@@ -28,8 +28,8 @@ defmodule Kylix.Eval.Fig1 do
       s = Map.fetch!(fact, "s")
       p = Map.fetch!(fact, "p")
       o = Map.fetch!(fact, "o")
-      tx_hash = SignatureVerifier.hash_transaction(s, p, o, validator_id)
-      signature = SignatureVerifier.sign(tx_hash, private_key)
+      payload = SignatureVerifier.transaction_payload(s, p, o, validator_id)
+      signature = SignatureVerifier.sign(payload, private_key)
 
       case Kylix.add_transaction(s, p, o, validator_id, signature) do
         {:ok, _tx_id} -> {:cont, {:ok, n + 1}}

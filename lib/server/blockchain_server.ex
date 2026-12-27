@@ -9,17 +9,20 @@ defmodule Kylix.BlockchainServer do
   alias Kylix.Auth.SignatureVerifier
 
   @config_dir "config/validators"
+  @validator_id_pattern ~r/^[A-Za-z0-9_-]{1,64}$/
+  @windows_reserved_ids MapSet.new(~w(
+    CON PRN AUX NUL
+    COM1 COM2 COM3 COM4 COM5 COM6 COM7 COM8 COM9
+    LPT1 LPT2 LPT3 LPT4 LPT5 LPT6 LPT7 LPT8 LPT9
+  ))
 
   # Start the Blockchain Server with given options
   # The server will manage transactions and validator information
   @spec start_link(keyword()) :: {:ok, pid()} | {:error, term()}
   def start_link(opts \\ []) do
-    validators = Keyword.get(opts, :validators, [])
     config_dir = Keyword.get(opts, :config_dir, @config_dir)
 
-    GenServer.start_link(__MODULE__, [validators: validators, config_dir: config_dir],
-      name: __MODULE__
-    )
+    GenServer.start_link(__MODULE__, [config_dir: config_dir], name: __MODULE__)
   end
 
   # Add a new transaction to the blockchain with the given subject, predicate, object
@@ -40,13 +43,14 @@ defmodule Kylix.BlockchainServer do
 
   # Add a new validator to the blockchain
   # validator_id: unique identifier for the new validator
-  # pubkey: public key of the new validator
+  # pubkey: PEM (or Erlang RSA public key) of the new validator
   # known_by: existing validator that vouches for the new one
+  # signature: RSA-SHA256 endorsement by known_by over validator_payload/3
   # Returns {:ok, validator_id} if successful or an error tuple
-  @spec add_validator(String.t(), String.t(), String.t()) ::
+  @spec add_validator(String.t(), term(), String.t(), binary()) ::
           {:ok, String.t()} | {:error, atom()}
-  def add_validator(validator_id, pubkey, known_by) do
-    GenServer.call(__MODULE__, {:add_validator, validator_id, pubkey, known_by})
+  def add_validator(validator_id, pubkey, known_by, signature) do
+    GenServer.call(__MODULE__, {:add_validator, validator_id, pubkey, known_by, signature})
   end
 
   @impl true
@@ -56,28 +60,14 @@ defmodule Kylix.BlockchainServer do
   end
 
   @impl true
-  def handle_call({:add_validator, validator_id, pubkey, known_by}, _from, state) do
-    # Check if the known_by validator exists using MapSet for O(1) lookup
-    if MapSet.member?(state.validator_set, known_by) do
-      # Add the new validator to the list (for O(N) indexing later if needed)
-      new_validators = [validator_id | state.validators]
-      # Add to the validator set for O(1) membership checks
-      new_validator_set = MapSet.put(state.validator_set, validator_id)
-      # Add the public key
-      new_public_keys = Map.put(state.public_keys, validator_id, pubkey)
-      # Update state
-      new_state = %{
-        state
-        | validators: new_validators,
-          validator_set: new_validator_set,
-          public_keys: new_public_keys
-      }
+  def handle_call({:add_validator, validator_id, pubkey, known_by, signature}, _from, state) do
+    {result, new_state} = do_add_validator(validator_id, pubkey, known_by, signature, state)
 
+    if match?({:ok, _}, result) do
       broadcast_validators()
-      {:reply, {:ok, validator_id}, new_state}
-    else
-      {:reply, {:error, :unknown_validator}, state}
     end
+
+    {:reply, result, new_state}
   end
 
   @impl true
@@ -88,20 +78,178 @@ defmodule Kylix.BlockchainServer do
   # Initialize the server state with transaction count and validators
   @impl true
   def init(opts) do
-    validators = Keyword.get(opts, :validators, [])
     config_dir = Keyword.get(opts, :config_dir, @config_dir)
 
     File.mkdir_p!(config_dir)
 
     public_keys = SignatureVerifier.load_public_keys(config_dir)
+    validators = public_keys |> Map.keys() |> Enum.sort()
 
     {:ok,
      %{
        validators: validators,
        validator_set: MapSet.new(validators),
        public_keys: public_keys,
+       public_key_ders: der_index(public_keys),
+       config_dir: config_dir,
        last_block_time: DateTime.utc_now()
      }}
+  end
+
+  defp do_add_validator(validator_id, pubkey, known_by, signature, state) do
+    with :ok <- validate_validator_id(validator_id),
+         :ok <- reject_existing_id(validator_id, state),
+         :ok <- require_known_endorser(known_by, state),
+         {:ok, pem} <- canonical_pubkey_pem(pubkey),
+         {:ok, rsa_key} <- SignatureVerifier.decode_public_key(pem),
+         {:ok, der} <- SignatureVerifier.public_key_der(rsa_key),
+         :ok <- reject_duplicate_key(der, state),
+         :ok <- verify_endorsement(validator_id, pem, known_by, signature, state),
+         :ok <- persist_public_key(state.config_dir, validator_id, pem) do
+      {:reply_ok, put_validator(state, validator_id, rsa_key, der)}
+      |> then(fn {:reply_ok, new_state} -> {{:ok, validator_id}, new_state} end)
+    else
+      {:error, reason} -> {{:error, reason}, state}
+    end
+  end
+
+  defp validate_validator_id(validator_id) when is_binary(validator_id) do
+    reserved? = MapSet.member?(@windows_reserved_ids, String.upcase(validator_id))
+
+    if String.match?(validator_id, @validator_id_pattern) and not reserved? do
+      :ok
+    else
+      {:error, :invalid_validator_id}
+    end
+  end
+
+  defp validate_validator_id(_validator_id), do: {:error, :invalid_validator_id}
+
+  defp reject_existing_id(validator_id, state) do
+    if MapSet.member?(state.validator_set, validator_id) do
+      {:error, :validator_already_exists}
+    else
+      :ok
+    end
+  end
+
+  defp require_known_endorser(known_by, state) do
+    if MapSet.member?(state.validator_set, known_by) do
+      :ok
+    else
+      {:error, :unknown_validator}
+    end
+  end
+
+  defp canonical_pubkey_pem(pubkey) when is_binary(pubkey) do
+    case SignatureVerifier.decode_public_key(pubkey) do
+      {:ok, _key} -> {:ok, pubkey}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp canonical_pubkey_pem(pubkey) do
+    SignatureVerifier.public_key_to_pem(pubkey)
+  end
+
+  defp reject_duplicate_key(der, state) do
+    if MapSet.member?(state.public_key_ders, der) do
+      {:error, :duplicate_public_key}
+    else
+      :ok
+    end
+  end
+
+  defp verify_endorsement(validator_id, pem, known_by, signature, state)
+       when is_binary(signature) do
+    payload = SignatureVerifier.validator_payload(validator_id, pem, known_by)
+    endorser_key = Map.get(state.public_keys, known_by)
+
+    case SignatureVerifier.verify(payload, signature, endorser_key) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        Logger.warning("Invalid validator endorsement from #{known_by}: #{reason}")
+        {:error, :invalid_signature}
+    end
+  end
+
+  defp verify_endorsement(_validator_id, _pem, _known_by, _signature, _state) do
+    {:error, :invalid_signature}
+  end
+
+  defp persist_public_key(config_dir, validator_id, pem) do
+    path = Path.join(config_dir, validator_id <> ".pub")
+
+    case refuse_symlink_or_existing(path) do
+      :ok -> write_public_key_atomically(path, validator_id, pem)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp refuse_symlink_or_existing(path) do
+    case File.lstat(path) do
+      {:ok, %{type: :symlink}} ->
+        Logger.error("Refusing to persist validator through symlink #{path}")
+        {:error, :persist_failed}
+
+      {:ok, _stat} ->
+        {:error, :validator_already_exists}
+
+      {:error, :enoent} ->
+        :ok
+
+      {:error, reason} ->
+        Logger.error("Failed to stat validator path #{path}: #{inspect(reason)}")
+        {:error, :persist_failed}
+    end
+  end
+
+  defp write_public_key_atomically(path, validator_id, pem) do
+    tmp =
+      path <>
+        "." <> Base.encode16(:crypto.strong_rand_bytes(16), case: :lower) <> ".tmp"
+
+    try do
+      {:ok, fd} = :file.open(String.to_charlist(tmp), [:write, :exclusive, :binary])
+
+      try do
+        :ok = :file.write(fd, pem)
+        :ok = :file.sync(fd)
+      after
+        _ = :file.close(fd)
+      end
+
+      File.rename!(tmp, path)
+      :ok
+    rescue
+      error ->
+        Logger.error("Failed to persist validator #{validator_id}: #{Exception.message(error)}")
+        _ = File.rm(tmp)
+        {:error, :persist_failed}
+    end
+  end
+
+  defp put_validator(state, validator_id, rsa_key, der) do
+    %{
+      state
+      | validators: [validator_id | state.validators],
+        validator_set: MapSet.put(state.validator_set, validator_id),
+        public_keys: Map.put(state.public_keys, validator_id, rsa_key),
+        public_key_ders: MapSet.put(state.public_key_ders, der)
+    }
+  end
+
+  defp der_index(public_keys) do
+    public_keys
+    |> Map.values()
+    |> Enum.reduce(MapSet.new(), fn key, acc ->
+      case SignatureVerifier.public_key_der(key) do
+        {:ok, der} -> MapSet.put(acc, der)
+        {:error, _} -> acc
+      end
+    end)
   end
 
   # Shared implementation for adding transactions
@@ -143,9 +291,10 @@ defmodule Kylix.BlockchainServer do
   defp verify_and_accept_transaction(s, p, o, validator_id, signature, state) do
     timestamp = DateTime.utc_now()
     public_key = public_key_for(validator_id, state)
-    tx_hash = SignatureVerifier.hash_transaction(s, p, o, validator_id)
+    payload = SignatureVerifier.transaction_payload(s, p, o, validator_id)
+    tx_hash = SignatureVerifier.transaction_digest(s, p, o, validator_id)
 
-    case SignatureVerifier.verify(tx_hash, signature, public_key) do
+    case SignatureVerifier.verify(payload, signature, public_key) do
       :ok ->
         accept_verified_transaction(
           s,
@@ -247,6 +396,7 @@ defmodule Kylix.BlockchainServer do
       not is_binary(term) -> {:error, error}
       byte_size(term) == 0 -> {:error, error}
       byte_size(term) > 1_000_000 -> {:error, :data_too_large}
+      String.trim(term) == "" -> {:error, error}
       true -> :ok
     end
   end

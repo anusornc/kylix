@@ -2,32 +2,23 @@ defmodule Kylix.Auth.SignatureVerifierTest do
   use ExUnit.Case
   alias Kylix.Auth.SignatureVerifier
 
-  @test_config_dir "test/tmp/validators"
-
   setup do
-    # Create test directories
-    File.mkdir_p!(@test_config_dir)
+    tmp =
+      Path.join(System.tmp_dir!(), "kylix-sig-#{System.unique_integer([:positive, :monotonic])}")
 
-    # Create test key files
-    create_test_keys()
+    File.mkdir_p!(tmp)
 
     on_exit(fn ->
-      # Clean up after tests
-      File.rm_rf!(@test_config_dir)
+      File.rm_rf!(tmp)
     end)
 
-    :ok
+    {:ok, tmp: tmp}
   end
 
-  describe "hash_transaction/4" do
+  describe "transaction_payload/4 and transaction_digest/4" do
     test "creates deterministic hashes for same input" do
-      subject = "Alice"
-      predicate = "knows"
-      object = "Bob"
-      validator_id = "validator1"
-
-      hash1 = SignatureVerifier.hash_transaction(subject, predicate, object, validator_id)
-      hash2 = SignatureVerifier.hash_transaction(subject, predicate, object, validator_id)
+      hash1 = SignatureVerifier.transaction_digest("Alice", "knows", "Bob", "validator1")
+      hash2 = SignatureVerifier.transaction_digest("Alice", "knows", "Bob", "validator1")
 
       assert hash1 == hash2
       assert is_binary(hash1)
@@ -35,11 +26,11 @@ defmodule Kylix.Auth.SignatureVerifierTest do
     end
 
     test "produces different hashes for different inputs" do
-      hash1 = SignatureVerifier.hash_transaction("Alice", "knows", "Bob", "validator1")
-      hash2 = SignatureVerifier.hash_transaction("Bob", "knows", "Bob", "validator1")
-      hash3 = SignatureVerifier.hash_transaction("Alice", "likes", "Bob", "validator1")
-      hash4 = SignatureVerifier.hash_transaction("Alice", "knows", "Charlie", "validator1")
-      hash5 = SignatureVerifier.hash_transaction("Alice", "knows", "Bob", "validator2")
+      hash1 = SignatureVerifier.transaction_digest("Alice", "knows", "Bob", "validator1")
+      hash2 = SignatureVerifier.transaction_digest("Bob", "knows", "Bob", "validator1")
+      hash3 = SignatureVerifier.transaction_digest("Alice", "likes", "Bob", "validator1")
+      hash4 = SignatureVerifier.transaction_digest("Alice", "knows", "Charlie", "validator1")
+      hash5 = SignatureVerifier.transaction_digest("Alice", "knows", "Bob", "validator2")
 
       hashes = [hash1, hash2, hash3, hash4, hash5]
       unique_hashes = Enum.uniq(hashes)
@@ -47,17 +38,48 @@ defmodule Kylix.Auth.SignatureVerifierTest do
     end
 
     test "does not change when accept-time would have moved" do
-      hash1 = SignatureVerifier.hash_transaction("Alice", "knows", "Bob", "validator1")
+      hash1 = SignatureVerifier.transaction_digest("Alice", "knows", "Bob", "validator1")
       Process.sleep(10)
-      hash2 = SignatureVerifier.hash_transaction("Alice", "knows", "Bob", "validator1")
+      hash2 = SignatureVerifier.transaction_digest("Alice", "knows", "Bob", "validator1")
       assert hash1 == hash2
+    end
+
+    test "old pipe-delimited collision no longer hashes equal" do
+      left = SignatureVerifier.transaction_digest("a|b", "c", "d", "v_col")
+      right = SignatureVerifier.transaction_digest("a", "b|c", "d", "v_col")
+      refute left == right
+
+      left_payload = SignatureVerifier.transaction_payload("a|b", "c", "d", "v_col")
+      right_payload = SignatureVerifier.transaction_payload("a", "b|c", "d", "v_col")
+      refute left_payload == right_payload
+    end
+
+    test "payload is domain-separated and length-prefixed" do
+      payload = SignatureVerifier.transaction_payload("a", "b", "c", "v")
+
+      assert payload ==
+               "kylix:tx:v1" <>
+                 <<1::unsigned-big-32, "a">> <>
+                 <<1::unsigned-big-32, "b">> <>
+                 <<1::unsigned-big-32, "c">> <>
+                 <<1::unsigned-big-32, "v">>
+    end
+  end
+
+  describe "validator_payload/3" do
+    test "payload is domain-separated and length-prefixed" do
+      pem = "-----BEGIN PUBLIC KEY-----\nMIIB\n-----END PUBLIC KEY-----\n"
+      payload = SignatureVerifier.validator_payload("n1", pem, "boot")
+
+      assert payload ==
+               "kylix:validator:v2" <>
+                 <<2::unsigned-big-32, "n1">> <>
+                 <<byte_size(pem)::unsigned-big-32, pem::binary>> <>
+                 <<4::unsigned-big-32, "boot">>
     end
   end
 
   describe "verify/3" do
-    # Instead of trying to mock crypto, we'll test the function with known inputs
-    # and expect specific outputs based on our understanding of the implementation
-
     test "accepts a signature that matches the data and public key" do
       {:ok, {public_key, private_key}} = SignatureVerifier.generate_test_key_pair()
       data = "test transaction data"
@@ -74,39 +96,71 @@ defmodule Kylix.Auth.SignatureVerifierTest do
                SignatureVerifier.verify("altered", signature, public_key)
     end
 
-    test "verify function structure" do
-      data = "test data"
-      signature = "dummy signature"
-      public_key = "dummy key"
-
-      result = SignatureVerifier.verify(data, signature, public_key)
-
-      assert result == :ok || match?({:error, _reason}, result)
+    test "rejects dummy signature and key material" do
+      result = SignatureVerifier.verify("test data", "dummy signature", "dummy key")
+      assert {:error, _reason} = result
     end
 
     test "verify handles exceptions gracefully" do
-      # Use an approach that will definitely cause an exception in the verify function
-      # We'll pass a malformed key that will cause an error
-      data = "test data"
-      # Binary that's not valid as a signature
-      signature = <<1, 2, 3>>
-      # Binary that's not a valid key
-      public_key = <<4, 5, 6>>
+      result = SignatureVerifier.verify("test data", <<1, 2, 3>>, <<4, 5, 6>>)
+      assert {:error, :verification_failed} = result
+    end
 
-      # This should cause an exception inside the crypto.verify function
-      # but our function should catch it and return a friendly error
-      result = SignatureVerifier.verify(data, signature, public_key)
+    test "rejects a signature from the wrong key" do
+      {:ok, {public_key, _private_key}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, {_other_pub, other_priv}} = SignatureVerifier.generate_test_key_pair()
+      signature = SignatureVerifier.sign("payload", other_priv)
 
-      assert match?({:error, :verification_failed}, result)
+      assert {:error, :invalid_signature} =
+               SignatureVerifier.verify("payload", signature, public_key)
+    end
+
+    test "rejects a tampered subject/predicate/object/validator triple" do
+      {:ok, {public_key, private_key}} = SignatureVerifier.generate_test_key_pair()
+      payload = SignatureVerifier.transaction_payload("s", "p", "o", "v")
+      signature = SignatureVerifier.sign(payload, private_key)
+
+      tampered = SignatureVerifier.transaction_payload("s", "p", "o-tampered", "v")
+
+      assert {:error, :invalid_signature} =
+               SignatureVerifier.verify(tampered, signature, public_key)
+    end
+
+    test "accepts a standard OpenSSL RSA-SHA256 signature", %{tmp: tmp} do
+      key_path = Path.join(tmp, "ossl.key")
+      pub_path = Path.join(tmp, "ossl.pub")
+      payload_path = Path.join(tmp, "payload.bin")
+      sig_path = Path.join(tmp, "payload.sig")
+
+      payload =
+        SignatureVerifier.transaction_payload("entity:ossl", "prov:used", "entity:x", "v1")
+
+      File.write!(payload_path, payload)
+
+      {_, 0} = System.cmd("openssl", ["genrsa", "-out", key_path, "2048"], stderr_to_stdout: true)
+
+      {_, 0} =
+        System.cmd("openssl", ["rsa", "-in", key_path, "-pubout", "-out", pub_path],
+          stderr_to_stdout: true
+        )
+
+      {_, 0} =
+        System.cmd(
+          "openssl",
+          ["dgst", "-sha256", "-sign", key_path, "-out", sig_path, payload_path],
+          stderr_to_stdout: true
+        )
+
+      pem = File.read!(pub_path)
+      signature = File.read!(sig_path)
+      assert :ok = SignatureVerifier.verify(payload, signature, pem)
     end
   end
 
   describe "generate_test_key_pair/0" do
     test "generates a valid RSA key pair" do
-      # Act
       result = SignatureVerifier.generate_test_key_pair()
 
-      # Assert
       assert {:ok, {public_key, private_key}} = result
       assert is_list(public_key) or is_binary(public_key) or is_tuple(public_key)
       assert is_list(private_key) or is_binary(private_key) or is_tuple(private_key)
@@ -115,94 +169,93 @@ defmodule Kylix.Auth.SignatureVerifierTest do
 
   describe "sign/2" do
     test "creates a signature using the private key" do
-      # Arrange
       {:ok, {public_key, private_key}} = SignatureVerifier.generate_test_key_pair()
       data = "test transaction data"
-
-      # Act
       signature = SignatureVerifier.sign(data, private_key)
 
-      # Assert
       assert is_binary(signature)
-
-      # Verify the signature can be verified with the public key natively
-      # to ensure it's a mathematically valid RSA signature
-      data_hash = :crypto.hash(:sha256, data)
-      assert :crypto.verify(:rsa, :sha256, data_hash, signature, public_key)
+      assert :ok = SignatureVerifier.verify(data, signature, public_key)
     end
   end
 
   describe "load_public_keys/1" do
-    test "loads public keys from directory" do
-      # Arrange - test keys are created in setup
+    test "loads and decodes real PEM public keys from disk", %{tmp: tmp} do
+      {:ok, {pub1, priv1}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, {pub2, _priv2}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, pem1} = SignatureVerifier.public_key_to_pem(pub1)
+      {:ok, pem2} = SignatureVerifier.public_key_to_pem(pub2)
+      File.write!(Path.join(tmp, "validator1.pub"), pem1)
+      File.write!(Path.join(tmp, "validator2.pub"), pem2)
 
-      # Act
-      keys = SignatureVerifier.load_public_keys(@test_config_dir)
+      keys = SignatureVerifier.load_public_keys(tmp)
 
-      # Assert
-      assert is_map(keys)
       assert Map.has_key?(keys, "validator1")
       assert Map.has_key?(keys, "validator2")
-      assert keys["validator1"] == "mock_public_key_1"
-      assert keys["validator2"] == "mock_public_key_2"
+
+      payload = "disk-key-payload"
+      signature = SignatureVerifier.sign(payload, priv1)
+      assert :ok = SignatureVerifier.verify(payload, signature, keys["validator1"])
     end
 
-    test "returns empty map for empty directory" do
-      # Arrange
-      empty_dir = "test/tmp/empty_validators"
+    test "loads PKCS#1 RSA PUBLIC KEY PEM files", %{tmp: tmp} do
+      key_path = Path.join(tmp, "pkcs1.key")
+      pub_path = Path.join(tmp, "pkcs1.pub")
+
+      {_, 0} = System.cmd("openssl", ["genrsa", "-out", key_path, "2048"], stderr_to_stdout: true)
+
+      {_, 0} =
+        System.cmd("openssl", ["rsa", "-in", key_path, "-RSAPublicKey_out", "-out", pub_path],
+          stderr_to_stdout: true
+        )
+
+      File.cp!(pub_path, Path.join(tmp, "pkcs1_validator.pub"))
+      keys = SignatureVerifier.load_public_keys(tmp)
+      assert Map.has_key?(keys, "pkcs1_validator")
+    end
+
+    test "returns empty map for empty directory", %{tmp: tmp} do
+      empty_dir = Path.join(tmp, "empty")
       File.mkdir_p!(empty_dir)
-
-      # Act
-      keys = SignatureVerifier.load_public_keys(empty_dir)
-
-      # Assert
-      assert keys == %{}
-
-      # Clean up
-      File.rmdir!(empty_dir)
+      assert SignatureVerifier.load_public_keys(empty_dir) == %{}
     end
 
-    test "ignores non-pub files" do
-      # Arrange
-      mixed_dir = "test/tmp/mixed_validators"
-      File.mkdir_p!(mixed_dir)
+    test "ignores non-pub files", %{tmp: tmp} do
+      {:ok, {pub, _priv}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, pem} = SignatureVerifier.public_key_to_pem(pub)
+      File.write!(Path.join(tmp, "validator1.pub"), pem)
+      File.write!(Path.join(tmp, "validator2.txt"), pem)
+      File.write!(Path.join(tmp, "validator3.key"), pem)
 
-      # Create .pub file
-      File.write!(Path.join(mixed_dir, "validator1.pub"), "valid_key")
-
-      # Create non-.pub files
-      File.write!(Path.join(mixed_dir, "validator2.txt"), "invalid_key")
-      File.write!(Path.join(mixed_dir, "validator3.key"), "invalid_key")
-
-      # Act
-      keys = SignatureVerifier.load_public_keys(mixed_dir)
-
-      # Assert
+      keys = SignatureVerifier.load_public_keys(tmp)
       assert Map.keys(keys) == ["validator1"]
-      assert keys["validator1"] == "valid_key"
-
-      # Clean up
-      File.rm_rf!(mixed_dir)
     end
 
-    test "ignores a directory named like a .pub file" do
-      mixed_dir = "test/tmp/pub_directory_validators"
-      File.mkdir_p!(Path.join(mixed_dir, "not_a_key.pub"))
-      File.write!(Path.join(mixed_dir, "validator1.pub"), "valid_key")
+    test "ignores a directory named like a .pub file", %{tmp: tmp} do
+      {:ok, {pub, _priv}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, pem} = SignatureVerifier.public_key_to_pem(pub)
+      File.mkdir_p!(Path.join(tmp, "not_a_key.pub"))
+      File.write!(Path.join(tmp, "validator1.pub"), pem)
 
-      keys = SignatureVerifier.load_public_keys(mixed_dir)
-
+      keys = SignatureVerifier.load_public_keys(tmp)
       assert Map.keys(keys) == ["validator1"]
-      assert keys["validator1"] == "valid_key"
-
-      File.rm_rf!(mixed_dir)
     end
-  end
 
-  # Helper function to create test key files
-  defp create_test_keys do
-    # Create test public key files
-    File.write!(Path.join(@test_config_dir, "validator1.pub"), "mock_public_key_1")
-    File.write!(Path.join(@test_config_dir, "validator2.pub"), "mock_public_key_2")
+    test "skips malformed PEM and logs an error", %{tmp: tmp} do
+      File.write!(Path.join(tmp, "bad.pub"), "not-a-pem-key")
+      {:ok, {pub, _priv}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, pem} = SignatureVerifier.public_key_to_pem(pub)
+      File.write!(Path.join(tmp, "good.pub"), pem)
+
+      log =
+        ExUnit.CaptureLog.capture_log(fn ->
+          keys = SignatureVerifier.load_public_keys(tmp)
+          send(self(), {:keys, keys})
+        end)
+
+      assert_received {:keys, keys}
+      assert Map.keys(keys) == ["good"]
+      assert log =~ "Failed to decode validator public key"
+      assert log =~ "bad.pub"
+    end
   end
 end

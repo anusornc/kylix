@@ -4,6 +4,7 @@ defmodule Kylix.API.HttpParserErrorsTest do
   alias Kylix.API.Server
   alias Kylix.Auth.SignatureVerifier
   alias Kylix.Test.App
+  alias Kylix.Test.BootValidator
 
   @port 4012
 
@@ -83,7 +84,7 @@ defmodule Kylix.API.HttpParserErrorsTest do
           "predicate" => "prov:wasGeneratedBy",
           "object" => "activity:boom",
           "validator_id" => "integration_validator",
-          "signature" => "sig"
+          "signature" => Base.encode64("sig")
         })
 
       {status, body} = post("/transactions", "application/json", payload)
@@ -97,47 +98,63 @@ defmodule Kylix.API.HttpParserErrorsTest do
   end
 
   describe "POST /transactions signed write" do
-    test "a correctly signed transaction cannot be posted as JSON because the RSA signature is raw binary" do
+    test "a correctly signed transaction is accepted as standard Base64 JSON" do
       {:ok, {public_key, private_key}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, pem} = SignatureVerifier.public_key_to_pem(public_key)
 
       {:ok, "http_signer"} =
-        Kylix.add_validator("http_signer", public_key, "integration_validator")
+        Kylix.add_validator(
+          "http_signer",
+          pem,
+          "integration_validator",
+          BootValidator.endorse!("http_signer", pem)
+        )
 
       subject = "entity:httpsig"
       predicate = "prov:wasGeneratedBy"
       object = "activity:httpsig"
-      hash = SignatureVerifier.hash_transaction(subject, predicate, object, "http_signer")
-      signature = SignatureVerifier.sign(hash, private_key)
 
-      assert :ok = SignatureVerifier.verify(hash, signature, public_key)
+      payload_bytes =
+        SignatureVerifier.transaction_payload(subject, predicate, object, "http_signer")
+
+      signature = SignatureVerifier.sign(payload_bytes, private_key)
+
+      assert :ok = SignatureVerifier.verify(payload_bytes, signature, public_key)
       refute String.valid?(signature)
 
-      assert_raise Jason.EncodeError, fn ->
-        Jason.encode!(%{"signature" => signature})
-      end
+      encoded = Base.encode64(signature)
 
-      for encoded <- [Base.encode64(signature), Base.encode16(signature, case: :lower)] do
-        payload =
-          Jason.encode!(%{
-            "subject" => subject,
-            "predicate" => predicate,
-            "object" => object,
-            "validator_id" => "http_signer",
-            "signature" => encoded
-          })
+      body =
+        Jason.encode!(%{
+          "subject" => subject,
+          "predicate" => predicate,
+          "object" => object,
+          "validator_id" => "http_signer",
+          "signature" => encoded
+        })
 
-        {status, body} = post("/transactions", "application/json", payload)
-        assert status == 400
-        decoded = Jason.decode!(body)
-        assert decoded["status"] == "error"
-        assert decoded["message"] == "Transaction failed: invalid_signature"
-      end
+      {status, resp} = post("/transactions", "application/json", body)
+      assert status == 201
+      decoded = Jason.decode!(resp)
+      assert decoded["status"] == "success"
+      assert is_binary(decoded["transaction_id"])
+    end
 
-      # Closest real signed write: the README IEx path, which keeps the raw signature in the BEAM.
-      assert {:ok, tx_id} =
-               Kylix.add_transaction(subject, predicate, object, "http_signer", signature)
+    test "invalid Base64 signature returns 400 invalid_signature" do
+      payload =
+        Jason.encode!(%{
+          "subject" => "entity:badsig",
+          "predicate" => "prov:wasGeneratedBy",
+          "object" => "activity:badsig",
+          "validator_id" => "integration_validator",
+          "signature" => "%%%not-base64%%%"
+        })
 
-      assert is_binary(tx_id)
+      {status, body} = post("/transactions", "application/json", payload)
+      assert status == 400
+      decoded = Jason.decode!(body)
+      assert decoded["status"] == "error"
+      assert decoded["message"] == "invalid_signature"
     end
   end
 

@@ -51,7 +51,7 @@ defmodule Kylix.API.RouterTest do
         "predicate" => "pred1",
         "object" => "obj1",
         "validator_id" => "val1",
-        "signature" => "sig1"
+        "signature" => Base.encode64("sig1")
       }
 
       :meck.expect(Kylix, :add_transaction, fn "sub1", "pred1", "obj1", "val1", "sig1" ->
@@ -78,7 +78,7 @@ defmodule Kylix.API.RouterTest do
         "predicate" => "pred1",
         "object" => "obj1",
         "validator_id" => "val1",
-        "signature" => "sig1"
+        "signature" => Base.encode64("sig1")
       }
 
       :meck.expect(Kylix, :add_transaction, fn _, _, _, _, _ ->
@@ -95,6 +95,27 @@ defmodule Kylix.API.RouterTest do
       response = Jason.decode!(conn.resp_body)
       assert response["status"] == "error"
       assert response["message"] == "Transaction failed: invalid signature"
+    end
+
+    test "returns 400 invalid_signature for invalid Base64" do
+      payload = %{
+        "subject" => "sub1",
+        "predicate" => "pred1",
+        "object" => "obj1",
+        "validator_id" => "val1",
+        "signature" => "%%%not-base64%%%"
+      }
+
+      conn =
+        conn(:post, "/transactions", payload)
+        |> put_req_header("content-type", "application/json")
+
+      conn = Router.call(conn, @opts)
+
+      assert conn.status == 400
+      response = Jason.decode!(conn.resp_body)
+      assert response["status"] == "error"
+      assert response["message"] == "invalid_signature"
     end
 
     test "returns 400 when missing parameters" do
@@ -139,7 +160,7 @@ defmodule Kylix.API.RouterTest do
           "predicate" => "pred1",
           "object" => "obj1",
           "validator_id" => "val1",
-          "signature" => "sig1"
+          "signature" => Base.encode64("sig1")
         })
 
       :meck.expect(Kylix, :add_transaction, fn _, _, _, _, _ ->
@@ -222,10 +243,11 @@ defmodule Kylix.API.RouterTest do
       payload = %{
         "validator_id" => "v1",
         "pubkey" => "pk1",
-        "known_by" => "me"
+        "known_by" => "me",
+        "signature" => Base.encode64("sig1")
       }
 
-      :meck.expect(Kylix, :add_validator, fn "v1", "pk1", "me" ->
+      :meck.expect(Kylix, :add_validator, fn "v1", "pk1", "me", "sig1" ->
         {:ok, "v1"}
       end)
 
@@ -247,10 +269,11 @@ defmodule Kylix.API.RouterTest do
       payload = %{
         "validator_id" => "v1",
         "pubkey" => "pk1",
-        "known_by" => "me"
+        "known_by" => "me",
+        "signature" => Base.encode64("sig1")
       }
 
-      :meck.expect(Kylix, :add_validator, fn _, _, _ ->
+      :meck.expect(Kylix, :add_validator, fn _, _, _, _ ->
         {:error, "duplicate validator"}
       end)
 
@@ -264,6 +287,26 @@ defmodule Kylix.API.RouterTest do
       response = Jason.decode!(conn.resp_body)
       assert response["status"] == "error"
       assert response["message"] == "Failed to add validator: duplicate validator"
+    end
+
+    test "returns 400 invalid_signature for invalid Base64" do
+      payload = %{
+        "validator_id" => "v1",
+        "pubkey" => "pk1",
+        "known_by" => "me",
+        "signature" => "%%%not-base64%%%"
+      }
+
+      conn =
+        conn(:post, "/validators", payload)
+        |> put_req_header("content-type", "application/json")
+
+      conn = Router.call(conn, @opts)
+
+      assert conn.status == 400
+      response = Jason.decode!(conn.resp_body)
+      assert response["status"] == "error"
+      assert response["message"] == "invalid_signature"
     end
 
     test "returns 400 when parameters are missing" do

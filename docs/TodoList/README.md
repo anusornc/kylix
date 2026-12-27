@@ -53,7 +53,7 @@
 - [ ] Update verification process to use client public keys
 
 ### Transaction Flow Refinement
-- [ ] Refactor `hash_transaction` to include client identity
+- [ ] Include client identity in the canonical transaction payload
 - [ ] Update signature verification in `BlockchainServer`
 - [ ] Add proper authorization checks for transactions
 - [ ] Document the revised transaction flow

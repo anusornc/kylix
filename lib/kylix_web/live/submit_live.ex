@@ -5,6 +5,8 @@ defmodule KylixWeb.SubmitLive do
 
   use KylixWeb, :live_view
 
+  alias Kylix.Auth.SignatureVerifier
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok,
@@ -40,9 +42,8 @@ defmodule KylixWeb.SubmitLive do
       <p class="eyebrow">Write path</p>
       <h1>Submit Transaction</h1>
       <p class="lede">
-        Each transaction is a triple plus a validator id and signature. The node hashes
-        <code>subject|predicate|object|validator_id</code>
-        with SHA-256 and checks an RSA signature against that validator’s public key.
+        Each transaction is a triple plus a validator id and signature. The node checks an RSA-SHA256
+        signature over the canonical <code>kylix:tx:v1</code> payload against that validator’s public key.
       </p>
     </div>
 
@@ -74,8 +75,8 @@ defmodule KylixWeb.SubmitLive do
           <label for="tx_signature">Signature</label>
           <textarea id="tx_signature" name="tx[signature]" rows="4" required>{@form[:signature].value}</textarea>
           <p class="hint">
-            RSA signatures are binary. The HTTP API expects a JSON string, so a dummy value is rejected.
-            This form calls the same accept path and prints the failure reason.
+            Paste standard Base64 of the raw RSA-SHA256 signature over the <code>kylix:tx:v1</code> payload.
+            Invalid Base64 is rejected before accept-time checks.
           </p>
         </div>
         <div class="form-actions">
@@ -90,7 +91,7 @@ defmodule KylixWeb.SubmitLive do
         <h2>Signing requirement</h2>
         <ol>
           <li>The validator id must already be on the roster.</li>
-          <li>The signature must verify for that validator’s public key.</li>
+          <li>The signature must be Base64 of an RSA-SHA256 signature over the <code>kylix:tx:v1</code> payload.</li>
           <li>Each field is limited to 1 MB. Duplicate triples are rejected.</li>
         </ol>
         <p>
@@ -122,9 +123,15 @@ defmodule KylixWeb.SubmitLive do
     validator_id = Map.get(params, "validator_id", "")
     signature = Map.get(params, "signature", "")
 
-    case Kylix.add_transaction(subject, predicate, object, validator_id, signature) do
-      {:ok, tx_id} -> {:ok, tx_id}
-      {:error, reason} -> {:error, reason}
+    case SignatureVerifier.decode_signature_base64(signature) do
+      {:ok, raw_signature} ->
+        case Kylix.add_transaction(subject, predicate, object, validator_id, raw_signature) do
+          {:ok, tx_id} -> {:ok, tx_id}
+          {:error, reason} -> {:error, reason}
+        end
+
+      {:error, :invalid_base64} ->
+        {:error, :invalid_signature}
     end
   end
 

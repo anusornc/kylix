@@ -5,6 +5,8 @@ defmodule KylixWeb.RosterLive do
 
   use KylixWeb, :live_view
 
+  alias Kylix.Auth.SignatureVerifier
+
   @impl true
   def mount(_params, _session, socket) do
     if connected?(socket) do
@@ -24,16 +26,14 @@ defmodule KylixWeb.RosterLive do
     validator_id = Map.get(params, "validator_id", "")
     pubkey = Map.get(params, "pubkey", "")
     known_by = Map.get(params, "known_by", "")
+    signature = Map.get(params, "signature", "")
 
-    case Kylix.add_validator(validator_id, pubkey, known_by) do
-      {:ok, id} ->
-        {:noreply,
-         socket
-         |> assign_roster()
-         |> put_flash(:info, "Validator added: #{id}")}
+    case SignatureVerifier.decode_signature_base64(signature) do
+      {:ok, raw_signature} ->
+        add_decoded_validator(socket, validator_id, pubkey, known_by, raw_signature)
 
-      {:error, reason} ->
-        {:noreply, put_flash(socket, :error, "Failed to add validator: #{reason}")}
+      {:error, :invalid_base64} ->
+        {:noreply, put_flash(socket, :error, "Failed to add validator: invalid_signature")}
     end
   end
 
@@ -45,7 +45,8 @@ defmodule KylixWeb.RosterLive do
       <h1>Validators</h1>
       <p class="lede">
         Boot validators load from <code>config/validators/*.pub</code>. A new validator is accepted only when
-        <code>known_by</code> is already on the roster.
+        <code>known_by</code> is already on the roster and the form carries a Base64 endorsement signature
+        over the <code>kylix:validator:v2</code> payload.
       </p>
     </div>
 
@@ -75,12 +76,35 @@ defmodule KylixWeb.RosterLive do
             <option :for={id <- @validators} value={id}>{id}</option>
           </datalist>
         </div>
+        <div class="field">
+          <label for="validator_signature">Endorsement signature</label>
+          <textarea id="validator_signature" name="validator[signature]" rows="4" required></textarea>
+          <p class="hint">
+            Standard Base64 of the endorser's RSA-SHA256 signature. Build the payload with
+            <code>elixir scripts/write_signing_payload.exs validator NEW_ID PUBKEY_PEM_PATH KNOWN_BY /tmp/endorse.bin</code>,
+            then
+            <code>openssl dgst -sha256 -sign endorser.key /tmp/endorse.bin | openssl base64 -A</code>.
+          </p>
+        </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">Add validator</button>
         </div>
       </.form>
     </div>
     """
+  end
+
+  defp add_decoded_validator(socket, validator_id, pubkey, known_by, raw_signature) do
+    case Kylix.add_validator(validator_id, pubkey, known_by, raw_signature) do
+      {:ok, id} ->
+        {:noreply,
+         socket
+         |> assign_roster()
+         |> put_flash(:info, "Validator added: #{id}")}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, "Failed to add validator: #{reason}")}
+    end
   end
 
   defp assign_roster(socket) do
@@ -92,7 +116,10 @@ defmodule KylixWeb.RosterLive do
     |> assign(:validators, validators)
     |> assign(
       :form,
-      to_form(%{"validator_id" => "", "pubkey" => "", "known_by" => ""}, as: :validator)
+      to_form(
+        %{"validator_id" => "", "pubkey" => "", "known_by" => "", "signature" => ""},
+        as: :validator
+      )
     )
   end
 end
