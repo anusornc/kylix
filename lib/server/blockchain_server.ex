@@ -73,6 +73,7 @@ defmodule Kylix.BlockchainServer do
           public_keys: new_public_keys
       }
 
+      broadcast_validators()
       {:reply, {:ok, validator_id}, new_state}
     else
       {:reply, {:error, :unknown_validator}, state}
@@ -181,11 +182,30 @@ defmodule Kylix.BlockchainServer do
     case Kylix.Storage.store(tx_data) do
       {:ok, tx_id} ->
         new_state = %{state | last_block_time: timestamp}
+        broadcast_transaction(tx_id, tx_data)
         {{:ok, tx_id}, new_state}
 
       {:error, reason} ->
         {{:error, reason}, state}
     end
+  end
+
+  defp broadcast_transaction(tx_id, tx_data) do
+    payload = %{
+      id: tx_id,
+      subject: tx_data.subject,
+      predicate: tx_data.predicate,
+      object: tx_data.object,
+      validator: tx_data.validator,
+      hash: tx_data.hash,
+      timestamp: tx_data.timestamp
+    }
+
+    Phoenix.PubSub.broadcast(Kylix.PubSub, "kylix:transactions", {:transaction_accepted, payload})
+  end
+
+  defp broadcast_validators do
+    Phoenix.PubSub.broadcast(Kylix.PubSub, "kylix:validators", :validators_changed)
   end
 
   # Check for duplicate transactions

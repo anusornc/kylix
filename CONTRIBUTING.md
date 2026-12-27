@@ -7,6 +7,7 @@
 
 ```bash
 mix deps.get
+mix assets.build
 ```
 
 3. Run the test suite:
@@ -22,6 +23,8 @@ mix test
 Run the same checks as `.github/workflows/ci.yml`:
 
 ```bash
+mix hex.audit
+mix assets.build
 mix compile --warnings-as-errors
 mix format --check-formatted
 mix credo --strict

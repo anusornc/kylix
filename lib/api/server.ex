@@ -1,6 +1,6 @@
 defmodule Kylix.API.Server do
   @moduledoc """
-  HTTP server for the Kylix API.
+  HTTP server for the Kylix API and LiveView dashboard.
   """
 
   use GenServer
@@ -16,11 +16,9 @@ defmodule Kylix.API.Server do
   @impl true
   def init(port) do
     Logger.info("Starting Kylix API server on port #{port}")
+    configure_endpoint_port(port)
 
-    children = [
-      {Plug.Cowboy, scheme: :http, plug: Kylix.API.Router, options: [port: port]}
-    ]
-
+    children = [KylixWeb.Endpoint]
     opts = [strategy: :one_for_one, name: Kylix.API.Supervisor]
     Supervisor.start_link(children, opts)
 
@@ -28,6 +26,15 @@ defmodule Kylix.API.Server do
   end
 
   def stop do
-    Plug.Cowboy.shutdown(Kylix.API.Router.HTTP)
+    case Process.whereis(Kylix.API.Supervisor) do
+      nil -> {:error, :not_found}
+      pid -> Supervisor.stop(pid, :normal)
+    end
+  end
+
+  defp configure_endpoint_port(port) do
+    endpoint = Application.get_env(:kylix, KylixWeb.Endpoint, [])
+    http = Keyword.merge(Keyword.get(endpoint, :http, []), port: port)
+    Application.put_env(:kylix, KylixWeb.Endpoint, Keyword.put(endpoint, :http, http))
   end
 end

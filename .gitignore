@@ -59,6 +59,11 @@ erl_crash.dump
 
 /docs/visualize/
 
+# Built frontend assets
+/priv/static/assets/
+/priv/static/cache_manifest.json
+/assets/node_modules/
+
 # Crash reports
 crash_dump.*
 

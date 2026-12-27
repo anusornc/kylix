@@ -13,19 +13,24 @@ defmodule Kylix.MixProject do
       package: package(),
       docs: docs(),
       test_coverage: [summary: [threshold: 90]],
+      aliases: aliases(),
       dialyzer: [
-        plt_add_apps: [:mix, :ex_unit],
+        plt_add_apps: [:mix, :ex_unit, :phoenix, :phoenix_live_view, :phoenix_html, :bandit],
         plt_file: {:no_warn, "priv/plts/dialyzer.plt"},
         plt_core_path: "priv/plts"
       ],
       start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps()
     ]
   end
 
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
+
   def application do
     [
-      extra_applications: [:logger, :observer, :wx, :runtime_tools],
+      extra_applications: [:logger, :observer, :wx, :runtime_tools, :phoenix_pubsub],
       # :observer is used for monitoring the application
       # :logger is used for logging
       # :kylix is the main application module
@@ -53,6 +58,15 @@ defmodule Kylix.MixProject do
       {:jason, "~> 1.4"},
       # use for api server
       {:plug_cowboy, "~> 2.6"},
+      # Phoenix LiveView dashboard
+      {:phoenix, "~> 1.8.19"},
+      {:phoenix_html, "~> 4.4"},
+      {:phoenix_live_view, "~> 1.2.18"},
+      {:phoenix_pubsub, "~> 2.1"},
+      {:bandit, "~> 1.16"},
+      {:lazy_html, ">= 0.1.0", only: :test},
+      {:esbuild, "~> 0.10"},
+      {:tailwind, "~> 0.5"},
       # use for encryption
       {:ex_crypto, "~> 0.10"},
       # use for monitoring
@@ -69,6 +83,13 @@ defmodule Kylix.MixProject do
       {:meck, "~> 1.1", only: :test},
       # use for parsing
       {:nimble_parsec, "~> 1.4.2"}
+    ]
+  end
+
+  defp aliases do
+    [
+      "assets.build": ["tailwind default", "esbuild default"],
+      "assets.deploy": ["tailwind default --minify", "esbuild default --minify", "phx.digest"]
     ]
   end
 end

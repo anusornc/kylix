@@ -38,6 +38,12 @@ jobs:
       - name: mix deps.get
         run: mix deps.get
 
+      - name: mix hex.audit
+        run: mix hex.audit
+
+      - name: mix assets.build
+        run: mix assets.build
+
       - name: mix compile --warnings-as-errors
         run: mix compile --warnings-as-errors
 

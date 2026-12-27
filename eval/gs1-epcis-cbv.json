@@ -1,0 +1,21 @@
+[
+  {"s": "entity:lot-2017", "p": "prov:wasGeneratedBy", "o": "activity:commission-lot"},
+  {"s": "entity:lot-2017", "p": "gs1:epc", "o": "sgtin:0614141.107346.2017"},
+  {"s": "activity:commission-lot", "p": "cbv:bizStep", "o": "urn:epcglobal:cbv:bizstep:commissioning"},
+  {"s": "activity:commission-lot", "p": "cbv:disp", "o": "urn:epcglobal:cbv:disp:active"},
+  {"s": "activity:commission-lot", "p": "prov:wasAssociatedWith", "o": "agent:packer"},
+  {"s": "entity:lot-2017", "p": "prov:wasAttributedTo", "o": "agent:packer"},
+  {"s": "entity:case-0001", "p": "prov:wasGeneratedBy", "o": "activity:pack-case"},
+  {"s": "entity:case-0001", "p": "gs1:epc", "o": "sscc:0614141.0000000001"},
+  {"s": "activity:pack-case", "p": "prov:used", "o": "sgtin:0614141.107346.2017"},
+  {"s": "entity:case-0001", "p": "prov:wasDerivedFrom", "o": "entity:lot-2017"},
+  {"s": "activity:pack-case", "p": "cbv:bizStep", "o": "urn:epcglobal:cbv:bizstep:packing"},
+  {"s": "activity:pack-case", "p": "cbv:disp", "o": "urn:epcglobal:cbv:disp:in_progress"},
+  {"s": "activity:ship-case", "p": "prov:used", "o": "sscc:0614141.0000000001"},
+  {"s": "activity:ship-case", "p": "cbv:bizStep", "o": "urn:epcglobal:cbv:bizstep:shipping"},
+  {"s": "activity:ship-case", "p": "cbv:disp", "o": "urn:epcglobal:cbv:disp:in_transit"},
+  {"s": "activity:receive-case", "p": "prov:used", "o": "sscc:0614141.0000000001"},
+  {"s": "activity:receive-case", "p": "cbv:bizStep", "o": "urn:epcglobal:cbv:bizstep:receiving"},
+  {"s": "activity:receive-case", "p": "cbv:disp", "o": "urn:epcglobal:cbv:disp:in_progress"},
+  {"s": "entity:case-0001", "p": "prov:wasAttributedTo", "o": "agent:receiver"}
+]

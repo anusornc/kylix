@@ -6,28 +6,34 @@ Kylix is a single-node Elixir/OTP application. The HTTP API accepts signed tripl
 
 ```mermaid
 flowchart LR
-  Client["HTTP client"] --> Router["Kylix.API.Router"]
+  Client["HTTP client"] --> Endpoint["KylixWeb.Endpoint"]
+  Browser["LiveView dashboard"] --> Endpoint
+  Endpoint -->|"/transactions, /query, /validators"| Router["Kylix.API.Router"]
+  Endpoint --> Live["KylixWeb.*Live"]
   Router -->|"POST /transactions"| Server["Kylix.BlockchainServer"]
   Router -->|"GET /query"| Sparql["Kylix.Query.SparqlEngine.execute/1"]
   Server --> Validators["validator roster"]
   Server --> Ontology["Kylix.Ontology profiles"]
   Server --> Sig["Kylix.Auth.SignatureVerifier"]
   Server -->|"store/1"| Storage["Kylix.Storage"]
+  Server -->|"PubSub"| Live
   Sparql -->|"query/1"| Storage
   Storage --> Memory["Kylix.Storage.DAGEngine"]
   Storage --> Disk["Kylix.Storage.PersistentDAGEngine"]
 ```
 
-1. `Kylix.API.Router` parses JSON on `POST /transactions` and `POST /validators`, and reads the `q` parameter on `GET /query`. `GET /validators` and `GET /` (HTML dashboard) are also routed here. A body that is not valid JSON on those POST routes returns HTTP 400 with `{"status":"error","message":"Malformed JSON"}`. A body over the 1MB JSON parser limit returns HTTP 413 with `{"status":"error","message":"Request body too large"}`. An unsupported content type, including `text/plain`, `application/x-www-form-urlencoded`, or a missing `content-type` with a body, returns HTTP 415 with `{"status":"error","message":"Unsupported media type"}`.
+1. `KylixWeb.Endpoint` (Bandit) serves the LiveView dashboard and forwards `/transactions`, `/query`, and `/validators` to `Kylix.API.Router`. The Plug router still parses JSON on `POST /transactions` and `POST /validators`, and reads the `q` parameter on `GET /query`. `GET /validators` is also routed there. The Plug router no longer serves HTML at `GET /`; the LiveView overview is the only dashboard at that path. A body that is not valid JSON on those POST routes returns HTTP 400 with `{"status":"error","message":"Malformed JSON"}`. A body over the 1MB JSON parser limit returns HTTP 413 with `{"status":"error","message":"Request body too large"}`. An unsupported content type, including `text/plain`, `application/x-www-form-urlencoded`, or a missing `content-type` with a body, returns HTTP 415 with `{"status":"error","message":"Unsupported media type"}`.
 2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and the active ontology profiles).
 3. `Kylix.Auth.SignatureVerifier` hashes `subject|predicate|object|validator_id` with SHA-256 and verifies the RSA signature against the validator public key held in server state.
-4. On success the server calls storage `store/1` with the statement plus validator, signature, timestamp, and hash.
+4. On success the server calls storage `store/1` with the statement plus validator, signature, timestamp, and hash, then broadcasts `{:transaction_accepted, payload}` on `Kylix.PubSub` topic `kylix:transactions`.
 5. The storage facade selects the adapter from `:persist_adapter`:
    - `:memory` → `DAGEngine` (ETS tables plus subject/predicate/object indexes)
    - `:disk` → `PersistentDAGEngine` (in-memory map mirrored to disk)
 6. `GET /query` calls `Kylix.Query.SparqlEngine.execute/1`. That function accepts only the lineage-suite subset, evaluates basic graph patterns through storage `query/1`, and can apply `COUNT` and `GROUP BY`.
 
-`POST /validators` calls `Kylix.add_validator/3`. The new validator is accepted only when `known_by` is already on the roster. The public key is stored in `BlockchainServer` state.
+`POST /validators` calls `Kylix.add_validator/3`. The new validator is accepted only when `known_by` is already on the roster. The public key is stored in `BlockchainServer` state. A successful add broadcasts `:validators_changed` on topic `kylix:validators`.
+
+The LiveView pages are overview (`/`), submit (`/submit`), query console (`/console`), lineage graph (`/lineage`), and validators (`/roster`). Front-end assets are built with `mix assets.build` (Tailwind and esbuild Hex packages).
 
 ## Startup
 
@@ -38,8 +44,9 @@ flowchart LR
 3. Loads the boot roster from `validators_dir/*.pub`. Each regular file contributes a validator id equal to the filename without `.pub`. Directories that happen to end in `.pub` are ignored.
 4. Starts a `:rest_for_one` supervisor named `Kylix.Supervisor` with:
    - the selected storage adapter (`PersistentDAGEngine` receives `db_path`)
+   - `Phoenix.PubSub` named `Kylix.PubSub`
    - `Kylix.BlockchainServer`, which loads public-key file contents with `SignatureVerifier.load_public_keys/1`
-   - `Kylix.API.Server` when `Application.get_env(:kylix, :start_api_server, true)` is true
+   - `Kylix.API.Server` when `Application.get_env(:kylix, :start_api_server, true)` is true. That server starts `KylixWeb.Endpoint` on `:api_port`.
 
 `config/config.exs` sets `persist_adapter: :disk` and `ontology_profiles: [:prov_o, :epcis_cbv, :gs1_web]`. `config/test.exs` sets `persist_adapter: :memory` and `start_api_server: false`. `config/dev.exs` sets `db_path: "data/dev/dag_storage"`.
 

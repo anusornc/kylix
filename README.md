@@ -16,16 +16,18 @@ Kylix is a permissioned blockchain with an embedded ontology and knowledge graph
 
 ```bash
 mix deps.get
+mix assets.build
 mix test
 ```
 
 The test suite needs a boot validator named `integration_validator`. `config/validators/` is gitignored, so `test/test_helper.exs` copies `test/fixtures/validators/integration_validator.pub` into place when a local file is missing. No real keys are required to run tests.
 
-Plant a boot validator, then start the node. The HTTP API listens on port 4000. A dashboard is served at [http://localhost:4000/](http://localhost:4000/).
+Plant a boot validator, build assets, then start the node. The HTTP API and LiveView dashboard listen on port 4000. The dashboard is served at [http://localhost:4000/](http://localhost:4000/).
 
 ```bash
 mkdir -p config/validators
 cp test/fixtures/validators/integration_validator.pub config/validators/integration_validator.pub
+mix assets.build
 mix run --no-halt
 ```
 
@@ -112,6 +114,22 @@ Then the same `GET /query` returns:
 
 `GET /query` takes the query in the `q` parameter. Queries outside the lineage suite are rejected. Development writes persist under `data/dev/dag_storage/nodes/*.bin`.
 
+## Dashboard
+
+The node serves a Phoenix LiveView dashboard. Assets are built with Mix only (`mix assets.build` / `mix assets.deploy`); npm is not required.
+
+| Path | Purpose |
+| --- | --- |
+| `GET /` | Overview with live chain stats and a live feed of accepted transactions |
+| `GET /submit` | Submit a signed triple and show accept-time errors |
+| `GET /console` | Lineage query console with Fig1 and GS1 EPCIS/CBV examples |
+| `GET /lineage` | Interactive subject → object graph labelled by predicate, updated live |
+| `GET /roster` | Validator list and add-validator form |
+
+`POST /transactions`, `GET /query?q=`, `GET /validators`, and `POST /validators` keep the same paths, methods, status codes, and JSON bodies. Malformed JSON still returns HTTP 400 `{"status":"error","message":"Malformed JSON"}`.
+
+When `Kylix.BlockchainServer` accepts a transaction it broadcasts on `Kylix.PubSub`, and the overview and lineage pages update. The lineage graph uses vendored Cytoscape.js (`assets/vendor/cytoscape.min.js`, MIT license in `assets/vendor/CYTOSCAPE_LICENSE`). Theme follows `prefers-color-scheme` and can be toggled.
+
 ## Fig1 lineage evaluation
 
 The Fig1 fixture is fifteen unsigned PROV-O facts (signed by the runner when recorded) in `eval/fig1-transactions.json`. The runner records them, executes the seven lineage queries in `eval/queries/`, and diffs the bindings against `eval/expected/`.
@@ -127,6 +145,17 @@ That script runs `MIX_ENV=test mix eval.kylix`. On success it prints the Fig1 co
 `eval/epcis/chiang-rai.json` is a farm-to-retail sample: commissioning of green coffee and tea at a Chiang Rai farm, roasting as a TransformationEvent, packing, shipping, receiving, unpacking, stocking, and retail sale. Identifiers are GS1 Digital Link URIs. `Kylix.Ontology.EpcisMapping` maps each event to triples as documented in `eval/epcis/README.md`. The same `mix eval.kylix` task records the valid events, checks that the fixture's invalid events and triples are rejected, runs the four queries in `eval/epcis/queries/`, and diffs `eval/epcis/expected/`.
 
 Active ontology profiles default to `[:prov_o, :epcis_cbv, :gs1_web]` (`config :kylix, :ontology_profiles`).
+
+## GS1 EPCIS/CBV sample
+
+`eval/gs1-epcis-cbv.json` is a nineteen-fact sample that mixes PROV-O with GS1 identifiers (`sgtin:`, `sscc:`) and CBV terms (`cbv:bizStep`, `cbv:disp`). The current lineage parser accepts unquoted `prov:` predicates; CBV predicates are queried as quoted strings, for example:
+
+```bash
+curl -sS -G http://localhost:4000/query \
+  --data-urlencode 'q=SELECT ?step WHERE { "activity:commission-lot" "cbv:bizStep" ?step . }'
+```
+
+The query console includes the same examples.
 
 ## Architecture
 
