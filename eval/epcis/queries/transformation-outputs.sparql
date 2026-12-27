@@ -1,0 +1,4 @@
+SELECT ?output
+WHERE {
+  "https://example.org/kylix/chiang-rai/evt/02-roast" epcis:outputEPCList ?output .
+}

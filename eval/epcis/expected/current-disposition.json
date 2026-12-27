@@ -1,0 +1,37 @@
+[
+  {
+    "disposition": "cbv:Disp-active",
+    "event": "https://example.org/kylix/chiang-rai/evt/03-commission-roast",
+    "eventTime": "2026-01-15T04:30:00Z"
+  },
+  {
+    "disposition": "cbv:Disp-in_transit",
+    "event": "https://example.org/kylix/chiang-rai/evt/06-ship-dc",
+    "eventTime": "2026-01-16T01:15:00Z"
+  },
+  {
+    "disposition": "cbv:Disp-in_progress",
+    "event": "https://example.org/kylix/chiang-rai/evt/07-receive-dc",
+    "eventTime": "2026-01-16T08:00:00Z"
+  },
+  {
+    "disposition": "cbv:Disp-in_transit",
+    "event": "https://example.org/kylix/chiang-rai/evt/08-ship-store",
+    "eventTime": "2026-01-17T01:00:00Z"
+  },
+  {
+    "disposition": "cbv:Disp-in_progress",
+    "event": "https://example.org/kylix/chiang-rai/evt/09-receive-store",
+    "eventTime": "2026-01-17T04:00:00Z"
+  },
+  {
+    "disposition": "cbv:Disp-sellable_accessible",
+    "event": "https://example.org/kylix/chiang-rai/evt/12-stock",
+    "eventTime": "2026-01-17T05:15:00Z"
+  },
+  {
+    "disposition": "cbv:Disp-retail_sold",
+    "event": "https://example.org/kylix/chiang-rai/evt/13-retail-sell",
+    "eventTime": "2026-01-18T07:20:00Z"
+  }
+]

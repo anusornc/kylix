@@ -3,9 +3,9 @@
 [![CI](https://github.com/anusornc/kylix/actions/workflows/ci.yml/badge.svg)](https://github.com/anusornc/kylix/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed triple (`subject`, `predicate`, `object`). `prov:wasGeneratedBy` and `prov:wasAttributedTo` get a small PROV-O shape check; other non-empty triples are accepted too. The node stores those statements and answers lineage questions over the resulting graph.
+Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed triple (`subject`, `predicate`, `object`). Ontology profiles shape-check selected predicates: PROV-O for `prov:wasGeneratedBy` and `prov:wasAttributedTo`, EPCIS 2.0 / CBV 2.0 for event type, `bizStep`, `disposition`, and related fields, and the GS1 Web Vocabulary for `gs1:gtin` and `gs1:globalLocationNumber`, including GS1 mod-10 check digits. Unknown predicates stay accepted. The node stores those statements and answers lineage and EPCIS traceability questions over the resulting graph.
 
-`Kylix.Query.SparqlEngine.execute/1` implements the lineage-suite subset used by the Fig1 evaluation: `SELECT` with triple patterns, optional `COUNT`, and optional `GROUP BY`. Predicates in that suite use the `prov:` prefix (`prov:wasGeneratedBy`, `prov:used`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`, `prov:wasAssociatedWith`).
+`Kylix.Query.SparqlEngine.execute/1` implements the lineage-suite subset used by the Fig1 and Chiang Rai evaluations: `SELECT` with triple patterns, optional `COUNT`, and optional `GROUP BY`. Compact names may use the `prov:`, `epcis:`, `cbv:`, `gs1:`, or `rdf:` prefixes. Fig1 predicates include `prov:wasGeneratedBy`, `prov:used`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`, and `prov:wasAssociatedWith`.
 
 ## Requirements
 
@@ -120,7 +120,13 @@ The Fig1 fixture is fifteen unsigned PROV-O facts (signed by the runner when rec
 eval/run_kylix.sh
 ```
 
-That script runs `MIX_ENV=test mix eval.kylix`. On success it prints the correctness table (Kylix bindings filled; the Fabric on-chain column is `not answerable`). See `eval/fabric/README.md` for the Fabric baseline.
+That script runs `MIX_ENV=test mix eval.kylix`. On success it prints the Fig1 correctness table (Kylix bindings filled; the Fabric on-chain column is `not answerable`) and then the EPCIS table. See `eval/fabric/README.md` for the Fabric baseline.
+
+## Chiang Rai EPCIS evaluation
+
+`eval/epcis/chiang-rai.json` is a farm-to-retail sample: commissioning of green coffee and tea at a Chiang Rai farm, roasting as a TransformationEvent, packing, shipping, receiving, unpacking, stocking, and retail sale. Identifiers are GS1 Digital Link URIs. `Kylix.Ontology.EpcisMapping` maps each event to triples as documented in `eval/epcis/README.md`. The same `mix eval.kylix` task records the valid events, checks that the fixture's invalid events and triples are rejected, runs the four queries in `eval/epcis/queries/`, and diffs `eval/epcis/expected/`.
+
+Active ontology profiles default to `[:prov_o, :epcis_cbv, :gs1_web]` (`config :kylix, :ontology_profiles`).
 
 ## Architecture
 

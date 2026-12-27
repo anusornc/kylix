@@ -1,0 +1,331 @@
+{
+  "master_data": [
+    {"s": "https://id.gs1.org/01/08850001234018", "p": "rdf:type", "o": "gs1:Product"},
+    {"s": "https://id.gs1.org/01/08850001234018", "p": "gs1:gtin", "o": "08850001234018"},
+    {"s": "https://id.gs1.org/01/08850001234018", "p": "gs1:productName", "o": "Chiang Rai Arabica green coffee"},
+    {"s": "https://id.gs1.org/01/08850001234025", "p": "rdf:type", "o": "gs1:Product"},
+    {"s": "https://id.gs1.org/01/08850001234025", "p": "gs1:gtin", "o": "08850001234025"},
+    {"s": "https://id.gs1.org/01/08850001234025", "p": "gs1:productName", "o": "Chiang Rai Arabica roasted coffee"},
+    {"s": "https://id.gs1.org/01/08850001234032", "p": "rdf:type", "o": "gs1:Product"},
+    {"s": "https://id.gs1.org/01/08850001234032", "p": "gs1:gtin", "o": "08850001234032"},
+    {"s": "https://id.gs1.org/01/08850001234032", "p": "gs1:productName", "o": "Chiang Rai Assam tea"},
+    {"s": "https://id.gs1.org/414/8850001234018", "p": "rdf:type", "o": "gs1:Place"},
+    {"s": "https://id.gs1.org/414/8850001234018", "p": "gs1:globalLocationNumber", "o": "8850001234018"},
+    {"s": "https://id.gs1.org/414/8850001234018", "p": "gs1:physicalLocationName", "o": "Doi Chang coffee farm"},
+    {"s": "https://id.gs1.org/414/8850001234025", "p": "rdf:type", "o": "gs1:Place"},
+    {"s": "https://id.gs1.org/414/8850001234025", "p": "gs1:globalLocationNumber", "o": "8850001234025"},
+    {"s": "https://id.gs1.org/414/8850001234025", "p": "gs1:physicalLocationName", "o": "Chiang Rai wet mill"},
+    {"s": "https://id.gs1.org/414/8850001234032", "p": "rdf:type", "o": "gs1:Place"},
+    {"s": "https://id.gs1.org/414/8850001234032", "p": "gs1:globalLocationNumber", "o": "8850001234032"},
+    {"s": "https://id.gs1.org/414/8850001234032", "p": "gs1:physicalLocationName", "o": "Chiang Rai roastery"},
+    {"s": "https://id.gs1.org/414/8850001234049", "p": "rdf:type", "o": "gs1:Place"},
+    {"s": "https://id.gs1.org/414/8850001234049", "p": "gs1:globalLocationNumber", "o": "8850001234049"},
+    {"s": "https://id.gs1.org/414/8850001234049", "p": "gs1:physicalLocationName", "o": "Chiang Rai distribution centre"},
+    {"s": "https://id.gs1.org/414/8850001234056", "p": "rdf:type", "o": "gs1:Place"},
+    {"s": "https://id.gs1.org/414/8850001234056", "p": "gs1:globalLocationNumber", "o": "8850001234056"},
+    {"s": "https://id.gs1.org/414/8850001234056", "p": "gs1:physicalLocationName", "o": "Chiang Rai retail store"}
+  ],
+  "events": [
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/01-commission-green",
+      "eventTime": "2026-01-12T02:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "ADD",
+      "bizStep": "commissioning",
+      "disposition": "active",
+      "readPoint": "https://id.gs1.org/414/8850001234018",
+      "bizLocation": "https://id.gs1.org/414/8850001234018",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234018/21/CR-G-001",
+        "https://id.gs1.org/01/08850001234018/21/CR-G-002"
+      ]
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/01b-commission-tea",
+      "eventTime": "2026-01-12T03:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "ADD",
+      "bizStep": "commissioning",
+      "disposition": "active",
+      "readPoint": "https://id.gs1.org/414/8850001234018",
+      "bizLocation": "https://id.gs1.org/414/8850001234018",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234032/21/CR-T-001"
+      ]
+    },
+    {
+      "type": "TransformationEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/02-roast",
+      "eventTime": "2026-01-15T04:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "bizStep": "other",
+      "disposition": "in_progress",
+      "readPoint": "https://id.gs1.org/414/8850001234032",
+      "bizLocation": "https://id.gs1.org/414/8850001234032",
+      "transformationID": "https://example.org/kylix/chiang-rai/transform/roast-2026-01-15",
+      "inputEPCList": [
+        "https://id.gs1.org/01/08850001234018/21/CR-G-001",
+        "https://id.gs1.org/01/08850001234018/21/CR-G-002"
+      ],
+      "outputEPCList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ]
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/03-commission-roast",
+      "eventTime": "2026-01-15T04:30:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "ADD",
+      "bizStep": "commissioning",
+      "disposition": "active",
+      "readPoint": "https://id.gs1.org/414/8850001234032",
+      "bizLocation": "https://id.gs1.org/414/8850001234032",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ]
+    },
+    {
+      "type": "AggregationEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/04-pack",
+      "eventTime": "2026-01-15T06:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "ADD",
+      "bizStep": "packing",
+      "disposition": "in_progress",
+      "parentID": "https://id.gs1.org/00/088500012340000018",
+      "childEPCs": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ],
+      "readPoint": "https://id.gs1.org/414/8850001234032",
+      "bizLocation": "https://id.gs1.org/414/8850001234032"
+    },
+    {
+      "type": "TransactionEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/05-desadv",
+      "eventTime": "2026-01-16T01:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "ADD",
+      "bizStep": "shipping",
+      "disposition": "in_transit",
+      "parentID": "https://id.gs1.org/00/088500012340000018",
+      "epcList": [
+        "https://id.gs1.org/00/088500012340000018"
+      ],
+      "bizTransactionList": [
+        {
+          "bizTransaction": "https://example.org/kylix/chiang-rai/desadv/2026-01-16",
+          "type": "desadv"
+        }
+      ],
+      "sourceList": [
+        {"source": "https://id.gs1.org/414/8850001234032", "type": "location"}
+      ],
+      "destinationList": [
+        {"destination": "https://id.gs1.org/414/8850001234049", "type": "location"}
+      ],
+      "readPoint": "https://id.gs1.org/414/8850001234032",
+      "bizLocation": "https://id.gs1.org/414/8850001234032"
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/06-ship-dc",
+      "eventTime": "2026-01-16T01:15:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "OBSERVE",
+      "bizStep": "shipping",
+      "disposition": "in_transit",
+      "readPoint": "https://id.gs1.org/414/8850001234032",
+      "bizLocation": "https://id.gs1.org/414/8850001234032",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002",
+        "https://id.gs1.org/00/088500012340000018"
+      ]
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/07-receive-dc",
+      "eventTime": "2026-01-16T08:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "OBSERVE",
+      "bizStep": "receiving",
+      "disposition": "in_progress",
+      "readPoint": "https://id.gs1.org/414/8850001234049",
+      "bizLocation": "https://id.gs1.org/414/8850001234049",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002",
+        "https://id.gs1.org/00/088500012340000018"
+      ]
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/08-ship-store",
+      "eventTime": "2026-01-17T01:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "OBSERVE",
+      "bizStep": "shipping",
+      "disposition": "in_transit",
+      "readPoint": "https://id.gs1.org/414/8850001234049",
+      "bizLocation": "https://id.gs1.org/414/8850001234049",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ]
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/09-receive-store",
+      "eventTime": "2026-01-17T04:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "OBSERVE",
+      "bizStep": "receiving",
+      "disposition": "in_progress",
+      "readPoint": "https://id.gs1.org/414/8850001234056",
+      "bizLocation": "https://id.gs1.org/414/8850001234056",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ]
+    },
+    {
+      "type": "AggregationEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/10-unpack",
+      "eventTime": "2026-01-17T04:30:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "DELETE",
+      "bizStep": "unpacking",
+      "disposition": "in_progress",
+      "parentID": "https://id.gs1.org/00/088500012340000018",
+      "childEPCs": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ],
+      "readPoint": "https://id.gs1.org/414/8850001234056",
+      "bizLocation": "https://id.gs1.org/414/8850001234056"
+    },
+    {
+      "type": "AssociationEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/11-associate-shelf",
+      "eventTime": "2026-01-17T05:00:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "ADD",
+      "bizStep": "stocking",
+      "disposition": "sellable_accessible",
+      "parentID": "https://id.gs1.org/414/8850001234056",
+      "childEPCs": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ],
+      "readPoint": "https://id.gs1.org/414/8850001234056",
+      "bizLocation": "https://id.gs1.org/414/8850001234056"
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/12-stock",
+      "eventTime": "2026-01-17T05:15:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "OBSERVE",
+      "bizStep": "stocking",
+      "disposition": "sellable_accessible",
+      "readPoint": "https://id.gs1.org/414/8850001234056",
+      "bizLocation": "https://id.gs1.org/414/8850001234056",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001",
+        "https://id.gs1.org/01/08850001234025/21/CR-R-002"
+      ]
+    },
+    {
+      "type": "ObjectEvent",
+      "eventID": "https://example.org/kylix/chiang-rai/evt/13-retail-sell",
+      "eventTime": "2026-01-18T07:20:00Z",
+      "eventTimeZoneOffset": "+07:00",
+      "action": "OBSERVE",
+      "bizStep": "retail_selling",
+      "disposition": "retail_sold",
+      "readPoint": "https://id.gs1.org/414/8850001234056",
+      "bizLocation": "https://id.gs1.org/414/8850001234056",
+      "epcList": [
+        "https://id.gs1.org/01/08850001234025/21/CR-R-001"
+      ]
+    }
+  ],
+  "invalid": {
+    "events": [
+      {
+        "type": "SensorEvent",
+        "eventID": "https://example.org/kylix/chiang-rai/evt/bad-type",
+        "eventTime": "2026-01-12T02:00:00Z",
+        "eventTimeZoneOffset": "+07:00",
+        "action": "OBSERVE"
+      },
+      {
+        "type": "ObjectEvent",
+        "eventID": "https://example.org/kylix/chiang-rai/evt/bad-missing-action",
+        "eventTime": "2026-01-12T02:00:00Z",
+        "eventTimeZoneOffset": "+07:00",
+        "bizStep": "commissioning",
+        "epcList": ["https://id.gs1.org/01/08850001234018/21/CR-G-BAD"]
+      },
+      {
+        "type": "TransformationEvent",
+        "eventID": "https://example.org/kylix/chiang-rai/evt/bad-empty-transform",
+        "eventTime": "2026-01-15T04:00:00Z",
+        "eventTimeZoneOffset": "+07:00"
+      },
+      {
+        "type": "ObjectEvent",
+        "eventID": "https://example.org/kylix/chiang-rai/evt/bad-bizstep",
+        "eventTime": "2026-01-12T02:00:00Z",
+        "eventTimeZoneOffset": "+07:00",
+        "action": "ADD",
+        "bizStep": "harvesting",
+        "disposition": "active",
+        "epcList": ["https://id.gs1.org/01/08850001234018/21/CR-G-BAD"]
+      },
+      {
+        "type": "ObjectEvent",
+        "eventID": "https://example.org/kylix/chiang-rai/evt/bad-disposition",
+        "eventTime": "2026-01-12T02:00:00Z",
+        "eventTimeZoneOffset": "+07:00",
+        "action": "ADD",
+        "bizStep": "commissioning",
+        "disposition": "quarantined",
+        "epcList": ["https://id.gs1.org/01/08850001234018/21/CR-G-BAD"]
+      }
+    ],
+    "triples": [
+      {
+        "s": "https://example.org/kylix/chiang-rai/evt/bad-action",
+        "p": "epcis:action",
+        "o": "UPDATE"
+      },
+      {
+        "s": "https://example.org/kylix/chiang-rai/evt/bad-time",
+        "p": "epcis:eventTime",
+        "o": "yesterday"
+      },
+      {
+        "s": "https://example.org/kylix/chiang-rai/evt/bad-type-triple",
+        "p": "rdf:type",
+        "o": "epcis:SensorEvent"
+      },
+      {
+        "s": "https://id.gs1.org/01/08850001234018",
+        "p": "gs1:gtin",
+        "o": "not-a-gtin"
+      },
+      {
+        "s": "https://example.org/kylix/chiang-rai/desadv/bad",
+        "p": "epcis:bizTransactionType",
+        "o": "invoice"
+      }
+    ]
+  }
+}
