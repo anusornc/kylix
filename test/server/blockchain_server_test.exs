@@ -3,18 +3,25 @@ defmodule Kylix.BlockchainServerTest do
   alias Kylix.BlockchainServer
   import Kylix.Auth.SignatureVerifier
 
+  alias Kylix.Auth.SignatureVerifier
   alias Kylix.Test.App
   alias Kylix.Test.Attester
+  alias Kylix.Test.BootValidator
 
   setup do
     App.restart()
 
     {public_key, private_key} = Attester.generate_keys()
+    {public_key2, private_key2} = Attester.generate_keys()
     attester = Attester.seed("attester1", public_key)
-    attester2 = Attester.seed("attester2", public_key)
+    attester2 = Attester.seed("attester2", public_key2)
 
     {:ok,
-     private_key: private_key, public_key: public_key, attester: attester, attester2: attester2}
+     private_key: private_key,
+     private_key2: private_key2,
+     public_key: public_key,
+     attester: attester,
+     attester2: attester2}
   end
 
   describe "transaction operations" do
@@ -22,8 +29,8 @@ defmodule Kylix.BlockchainServerTest do
       private_key: private_key,
       attester: attester
     } do
-      tx_hash = hash_transaction("subject1", "predicate1", "object1", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload("subject1", "predicate1", "object1", attester)
+      signature = sign(payload, private_key)
 
       assert {:ok, tx_id} =
                BlockchainServer.add_transaction(
@@ -38,8 +45,8 @@ defmodule Kylix.BlockchainServerTest do
     end
 
     test "add_transaction with invalid validator", %{private_key: private_key} do
-      tx_hash = hash_transaction("subject1", "predicate1", "object1", "unknown_agent")
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload("subject1", "predicate1", "object1", "unknown_agent")
+      signature = sign(payload, private_key)
 
       assert {:error, :unknown_validator} =
                BlockchainServer.add_transaction(
@@ -55,8 +62,8 @@ defmodule Kylix.BlockchainServerTest do
       private_key: private_key,
       attester: attester
     } do
-      other_hash = hash_transaction("other_subject", "predicate1", "object1", attester)
-      bad_signature = sign(other_hash, private_key)
+      other_payload = transaction_payload("other_subject", "predicate1", "object1", attester)
+      bad_signature = sign(other_payload, private_key)
 
       assert {:error, :invalid_signature} =
                BlockchainServer.add_transaction(
@@ -70,11 +77,12 @@ defmodule Kylix.BlockchainServerTest do
 
     test "multiple transactions from different validators", %{
       private_key: private_key,
+      private_key2: private_key2,
       attester: attester,
       attester2: attester2
     } do
-      tx_hash1 = hash_transaction("subject1", "predicate1", "object1", attester)
-      signature1 = sign(tx_hash1, private_key)
+      payload1 = transaction_payload("subject1", "predicate1", "object1", attester)
+      signature1 = sign(payload1, private_key)
 
       assert {:ok, tx_id1} =
                BlockchainServer.add_transaction(
@@ -85,8 +93,8 @@ defmodule Kylix.BlockchainServerTest do
                  signature1
                )
 
-      tx_hash2 = hash_transaction("subject2", "predicate1", "object2", attester2)
-      signature2 = sign(tx_hash2, private_key)
+      payload2 = transaction_payload("subject2", "predicate1", "object2", attester2)
+      signature2 = sign(payload2, private_key2)
 
       assert {:ok, tx_id2} =
                BlockchainServer.add_transaction(
@@ -113,8 +121,17 @@ defmodule Kylix.BlockchainServerTest do
     test "add_validator with valid existing validator" do
       on_exit(fn -> File.rm("config/validators/added_agent.pub") end)
 
+      {public_key, _private_key} = Attester.generate_keys()
+      {:ok, pem} = SignatureVerifier.public_key_to_pem(public_key)
+      signature = BootValidator.endorse!("added_agent", pem)
+
       assert {:ok, "added_agent"} =
-               BlockchainServer.add_validator("added_agent", "pubkey123", "integration_validator")
+               BlockchainServer.add_validator(
+                 "added_agent",
+                 pem,
+                 "integration_validator",
+                 signature
+               )
 
       validators = BlockchainServer.get_validators()
       assert "added_agent" in validators
@@ -122,7 +139,12 @@ defmodule Kylix.BlockchainServerTest do
 
     test "add_validator with unknown validator" do
       assert {:error, :unknown_validator} =
-               BlockchainServer.add_validator("added_agent", "pubkey123", "unknown_agent")
+               BlockchainServer.add_validator(
+                 "added_agent",
+                 "pubkey123",
+                 "unknown_agent",
+                 <<0>>
+               )
     end
   end
 end

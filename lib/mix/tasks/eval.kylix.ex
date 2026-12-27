@@ -21,6 +21,9 @@ defmodule Mix.Tasks.Eval.Kylix do
   alias Kylix.Eval.EpcisRunner
   alias Kylix.Eval.Runner
 
+  @boot_id "integration_validator"
+  @validators_dir "config/validators"
+
   @impl Mix.Task
   def run(_args) do
     unless Mix.env() == :test do
@@ -30,10 +33,16 @@ defmodule Mix.Tasks.Eval.Kylix do
     end
 
     _ = Application.stop(:kylix)
+    File.rm(Path.join(@validators_dir, "fig1_attester.pub"))
+    File.rm(Path.join(@validators_dir, "epcis_attester.pub"))
+    ensure_boot_validator!()
     {:ok, _} = Application.ensure_all_started(:kylix)
 
     {:ok, {public_key, private_key}} = SignatureVerifier.generate_test_key_pair()
-    {:ok, attester} = Kylix.add_validator("fig1_attester", public_key, "integration_validator")
+    {:ok, pem} = SignatureVerifier.public_key_to_pem(public_key)
+
+    {:ok, attester} =
+      Kylix.add_validator("fig1_attester", pem, @boot_id, endorsement("fig1_attester", pem))
 
     case Runner.run(validator_id: attester, private_key: private_key) do
       {:ok, _rows} -> :ok
@@ -41,10 +50,17 @@ defmodule Mix.Tasks.Eval.Kylix do
     end
 
     _ = Application.stop(:kylix)
+    File.rm(Path.join(@validators_dir, "fig1_attester.pub"))
+    ensure_boot_validator!()
     {:ok, _} = Application.ensure_all_started(:kylix)
 
     {:ok, epcis_attester} =
-      Kylix.add_validator("epcis_attester", public_key, "integration_validator")
+      Kylix.add_validator(
+        "epcis_attester",
+        pem,
+        @boot_id,
+        endorsement("epcis_attester", pem)
+      )
 
     result =
       case EpcisRunner.run(validator_id: epcis_attester, private_key: private_key) do
@@ -52,8 +68,45 @@ defmodule Mix.Tasks.Eval.Kylix do
         {:error, _reason} -> Mix.raise("EPCIS suite did not match expected bindings")
       end
 
-    File.rm("config/validators/fig1_attester.pub")
-    File.rm("config/validators/epcis_attester.pub")
+    File.rm(Path.join(@validators_dir, "fig1_attester.pub"))
+    File.rm(Path.join(@validators_dir, "epcis_attester.pub"))
     result
+  end
+
+  defp endorsement(validator_id, pem) do
+    payload = SignatureVerifier.validator_payload(validator_id, pem, @boot_id)
+    SignatureVerifier.sign(payload, boot_private_key!())
+  end
+
+  defp ensure_boot_validator! do
+    {:ok, _} = Application.ensure_all_started(:public_key)
+    File.mkdir_p!(@validators_dir)
+    pub_path = Path.join(@validators_dir, "#{@boot_id}.pub")
+    key_path = Path.join(@validators_dir, ".#{@boot_id}.key")
+
+    unless usable_boot_keys?(pub_path, key_path) do
+      {:ok, {public_key, private_key}} = SignatureVerifier.generate_test_key_pair()
+      {:ok, pub_pem} = SignatureVerifier.public_key_to_pem(public_key)
+      priv_entry = :public_key.pem_entry_encode(:RSAPrivateKey, private_key)
+      File.write!(pub_path, pub_pem)
+      File.write!(key_path, :public_key.pem_encode([priv_entry]))
+    end
+  end
+
+  defp usable_boot_keys?(pub_path, key_path) do
+    with true <- File.regular?(pub_path),
+         true <- File.regular?(key_path),
+         {:ok, pem} <- File.read(pub_path),
+         {:ok, _} <- SignatureVerifier.decode_public_key(pem) do
+      true
+    else
+      _ -> false
+    end
+  end
+
+  defp boot_private_key! do
+    pem = File.read!(Path.join(@validators_dir, ".#{@boot_id}.key"))
+    [entry] = :public_key.pem_decode(pem)
+    :public_key.pem_entry_decode(entry)
   end
 end

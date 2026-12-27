@@ -67,8 +67,8 @@ defmodule Kylix.Eval.EpcisRunner do
       s = fact["s"]
       p = fact["p"]
       o = fact["o"]
-      hash = SignatureVerifier.hash_transaction(s, p, o, validator_id)
-      signature = SignatureVerifier.sign(hash, private_key)
+      payload = SignatureVerifier.transaction_payload(s, p, o, validator_id)
+      signature = SignatureVerifier.sign(payload, private_key)
 
       case Kylix.add_transaction(s, p, o, validator_id, signature) do
         {:error, _} -> {:cont, :ok}

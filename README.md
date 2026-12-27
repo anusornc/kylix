@@ -20,13 +20,14 @@ mix assets.build
 mix test
 ```
 
-The test suite needs a boot validator named `integration_validator`. `config/validators/` is gitignored, so `test/test_helper.exs` copies `test/fixtures/validators/integration_validator.pub` into place when a local file is missing. No real keys are required to run tests.
+The test suite needs a boot validator named `integration_validator`. `config/validators/` is gitignored, so `test/test_helper.exs` generates a real RSA key pair into that directory when a usable PEM is missing.
 
-Plant a boot validator, build assets, then start the node. The HTTP API and LiveView dashboard listen on port 4000. The dashboard is served at [http://localhost:4000/](http://localhost:4000/).
+Plant a boot validator, build assets, then start the node. The HTTP API and LiveView dashboard listen on port 4000. The dashboard is served at [http://localhost:4000/](http://localhost:4000/). Each `config/validators/<id>.pub` file must be a single RSA public key of at least 2048 bits in PEM (`SubjectPublicKeyInfo` / `BEGIN PUBLIC KEY` or PKCS#1 `BEGIN RSA PUBLIC KEY`).
 
 ```bash
 mkdir -p config/validators
-cp test/fixtures/validators/integration_validator.pub config/validators/integration_validator.pub
+openssl genrsa -out boot.key 2048
+openssl rsa -in boot.key -pubout -out config/validators/boot.pub
 mix assets.build
 mix run --no-halt
 ```
@@ -37,18 +38,96 @@ In another terminal, list the boot roster:
 curl -sS http://localhost:4000/validators
 ```
 
-`POST /transactions` requires `subject`, `predicate`, `object`, `validator_id`, and `signature`. The signature must be an RSA signature over `Kylix.Auth.SignatureVerifier.hash_transaction/4` for a validator on the roster. RSA signatures are binary, so a dummy JSON string is rejected:
+`POST /transactions` requires `subject`, `predicate`, `object`, `validator_id`, and `signature`. `signature` is standard Base64 of a raw RSA-SHA256 signature over the canonical transaction payload for a validator on the roster. Invalid Base64 returns HTTP 400:
+
+```json
+{"message":"invalid_signature","status":"error"}
+```
+
+A well-formed Base64 value that is not a valid signature is rejected:
 
 ```bash
 curl -sS -X POST http://localhost:4000/transactions \
   -H 'content-type: application/json' \
-  -d '{"subject":"entity:readme","predicate":"prov:wasGeneratedBy","object":"activity:demo","validator_id":"integration_validator","signature":"not-a-real-signature"}'
+  -d '{"subject":"entity:readme","predicate":"prov:wasGeneratedBy","object":"activity:demo","validator_id":"boot","signature":"bm90LWEtc2lnbmF0dXJl"}'
 ```
 
 On a node whose disk store does not already contain that statement, the response is HTTP 400:
 
 ```json
 {"message":"Transaction failed: invalid_signature","status":"error"}
+```
+
+## Signing payload format
+
+RSA-SHA256 hashes the payload bytes once, matching `openssl dgst -sha256 -sign`. Lengths are unsigned 32-bit big-endian. Field bytes are copied unchanged.
+
+Transaction payload (`kylix:tx:v1`):
+
+```
+"kylix:tx:v1"
+<> <<byte_size(subject)::unsigned-big-32, subject::binary>>
+<> <<byte_size(predicate)::unsigned-big-32, predicate::binary>>
+<> <<byte_size(object)::unsigned-big-32, object::binary>>
+<> <<byte_size(validator_id)::unsigned-big-32, validator_id::binary>>
+```
+
+Accept-time is not signed. The SHA-256 digest of this payload is stored with the accepted transaction; signatures cover the payload.
+
+Validator endorsement payload (`kylix:validator:v2`):
+
+```
+"kylix:validator:v2"
+<> <<byte_size(validator_id)::unsigned-big-32, validator_id::binary>>
+<> <<byte_size(pubkey_pem)::unsigned-big-32, pubkey_pem::binary>>
+<> <<byte_size(known_by)::unsigned-big-32, known_by::binary>>
+```
+
+`pubkey_pem` is the exact PEM text sent in the `pubkey` field. `POST /validators` requires `validator_id`, `pubkey`, `known_by`, and a Base64 `signature` from `known_by` over that payload.
+
+`scripts/write_signing_payload.exs` writes either payload to a file.
+
+On a fresh node, a lineage query returns an empty result list:
+
+```bash
+curl -sS -G http://localhost:4000/query \
+  --data-urlencode 'q=SELECT ?activity WHERE { "entity:fig1" prov:wasGeneratedBy ?activity . }'
+```
+
+```json
+{"data":[],"status":"success"}
+```
+
+## Signed HTTP write with curl and OpenSSL
+
+Start a node with `boot.pub` as above, then:
+
+```bash
+# New validator key
+openssl genrsa -out demo.key 2048
+openssl rsa -in demo.key -pubout -out demo.pub
+
+# Endorse demo with the boot validator
+elixir scripts/write_signing_payload.exs validator demo demo.pub boot /tmp/endorse.bin
+SIG=$(openssl dgst -sha256 -sign boot.key /tmp/endorse.bin | openssl base64 -A)
+PEM=$(elixir -e 'pem = File.read!("demo.pub"); IO.write("\"" <> (pem |> String.replace("\\", "\\\\") |> String.replace("\"", "\\\"") |> String.replace("\n", "\\n")) <> "\"")')
+curl -sS -X POST http://localhost:4000/validators \
+  -H 'content-type: application/json' \
+  -d "{\"validator_id\":\"demo\",\"pubkey\":${PEM},\"known_by\":\"boot\",\"signature\":\"${SIG}\"}"
+
+# Sign and submit a triple as demo
+elixir scripts/write_signing_payload.exs tx \
+  "entity:fig1" "prov:wasGeneratedBy" "activity:plot" "demo" /tmp/tx.bin
+TXSIG=$(openssl dgst -sha256 -sign demo.key /tmp/tx.bin | openssl base64 -A)
+curl -sS -X POST http://localhost:4000/transactions \
+  -H 'content-type: application/json' \
+  -d "{\"subject\":\"entity:fig1\",\"predicate\":\"prov:wasGeneratedBy\",\"object\":\"activity:plot\",\"validator_id\":\"demo\",\"signature\":\"${TXSIG}\"}"
+```
+
+A successful transaction response is HTTP 201:
+
+```json
+{"status":"success","transaction_id":"..."}
 ```
 
 Malformed JSON on `POST /transactions` or `POST /validators` also returns HTTP 400:
@@ -75,38 +154,7 @@ An unsupported content type on those POST routes, including `text/plain`, `appli
 {"message":"Unsupported media type","status":"error"}
 ```
 
-On a fresh node, a lineage query returns an empty result list:
-
-```bash
-curl -sS -G http://localhost:4000/query \
-  --data-urlencode 'q=SELECT ?activity WHERE { "entity:fig1" prov:wasGeneratedBy ?activity . }'
-```
-
-```json
-{"data":[],"status":"success"}
-```
-
-To record a signed statement, stop the `mix run --no-halt` node first (Ctrl+C twice) so port 4000 is free. Then start an interactive node and keep the RSA signature in the BEAM:
-
-```bash
-iex -S mix
-```
-
-```elixir
-{:ok, {pub, priv}} = Kylix.Auth.SignatureVerifier.generate_test_key_pair()
-{:ok, "demo"} = Kylix.add_validator("demo", pub, "integration_validator")
-
-hash = Kylix.Auth.SignatureVerifier.hash_transaction(
-  "entity:fig1",
-  "prov:wasGeneratedBy",
-  "activity:plot",
-  "demo"
-)
-sig = Kylix.Auth.SignatureVerifier.sign(hash, priv)
-{:ok, _tx_id} = Kylix.add_transaction("entity:fig1", "prov:wasGeneratedBy", "activity:plot", "demo", sig)
-```
-
-Then the same `GET /query` returns:
+The same `GET /query` after the signed write above returns:
 
 ```json
 {"data":[{"activity":"activity:plot"}],"status":"success"}

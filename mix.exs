@@ -48,7 +48,7 @@ defmodule Kylix.MixProject do
   defp docs do
     [
       main: "readme",
-      extras: ["README.md", "docs/ARCHITECTURE.md", "CONTRIBUTING.md", "LICENSE"]
+      extras: ["README.md", "CHANGELOG.md", "docs/ARCHITECTURE.md", "CONTRIBUTING.md", "LICENSE"]
     ]
   end
 

@@ -2,6 +2,7 @@ defmodule Kylix.API.Router do
   use Plug.Router
   require Logger
 
+  alias Kylix.Auth.SignatureVerifier
   alias Kylix.Query.SparqlEngine
 
   @json_parser_opts Plug.Parsers.init(
@@ -26,10 +27,14 @@ defmodule Kylix.API.Router do
            "validator_id" => validator_id,
            "signature" => signature
          } <- conn.body_params,
+         {:ok, raw_signature} <- decode_http_signature(signature),
          {:ok, tx_id} <-
-           Kylix.add_transaction(subject, predicate, object, validator_id, signature) do
+           Kylix.add_transaction(subject, predicate, object, validator_id, raw_signature) do
       send_json_resp(conn, 201, %{status: "success", transaction_id: tx_id})
     else
+      {:error, :invalid_base64} ->
+        send_json_resp(conn, 400, %{status: "error", message: "invalid_signature"})
+
       {:error, reason} ->
         send_json_resp(conn, 400, %{status: "error", message: "Transaction failed: #{reason}"})
 
@@ -69,11 +74,20 @@ defmodule Kylix.API.Router do
 
   # POST /validators - Add a new validator
   post "/validators" do
-    with %{"validator_id" => validator_id, "pubkey" => pubkey, "known_by" => known_by} <-
-           conn.body_params,
-         {:ok, new_validator} <- Kylix.add_validator(validator_id, pubkey, known_by) do
+    with %{
+           "validator_id" => validator_id,
+           "pubkey" => pubkey,
+           "known_by" => known_by,
+           "signature" => signature
+         } <- conn.body_params,
+         {:ok, raw_signature} <- decode_http_signature(signature),
+         {:ok, new_validator} <-
+           Kylix.add_validator(validator_id, pubkey, known_by, raw_signature) do
       send_json_resp(conn, 201, %{status: "success", validator_id: new_validator})
     else
+      {:error, :invalid_base64} ->
+        send_json_resp(conn, 400, %{status: "error", message: "invalid_signature"})
+
       {:error, reason} ->
         send_json_resp(conn, 400, %{
           status: "error",
@@ -83,7 +97,7 @@ defmodule Kylix.API.Router do
       _ ->
         send_json_resp(conn, 400, %{
           status: "error",
-          message: "Invalid parameters. Required: validator_id, pubkey, known_by"
+          message: "Invalid parameters. Required: validator_id, pubkey, known_by, signature"
         })
     end
   end
@@ -98,6 +112,10 @@ defmodule Kylix.API.Router do
     conn
     |> put_resp_content_type("application/json")
     |> send_resp(status, Jason.encode!(data))
+  end
+
+  defp decode_http_signature(signature) do
+    SignatureVerifier.decode_signature_base64(signature)
   end
 
   defp parse_json(conn, _opts) do

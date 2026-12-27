@@ -23,15 +23,15 @@ flowchart LR
 ```
 
 1. `KylixWeb.Endpoint` (Bandit) serves the LiveView dashboard and forwards `/transactions`, `/query`, and `/validators` to `Kylix.API.Router`. The Plug router still parses JSON on `POST /transactions` and `POST /validators`, and reads the `q` parameter on `GET /query`. `GET /validators` is also routed there. The Plug router no longer serves HTML at `GET /`; the LiveView overview is the only dashboard at that path. A body that is not valid JSON on those POST routes returns HTTP 400 with `{"status":"error","message":"Malformed JSON"}`. A body over the 1MB JSON parser limit returns HTTP 413 with `{"status":"error","message":"Request body too large"}`. An unsupported content type, including `text/plain`, `application/x-www-form-urlencoded`, or a missing `content-type` with a body, returns HTTP 415 with `{"status":"error","message":"Unsupported media type"}`.
-2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and the active ontology profiles).
-3. `Kylix.Auth.SignatureVerifier` hashes `subject|predicate|object|validator_id` with SHA-256 and verifies the RSA signature against the validator public key held in server state.
+2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty, non-whitespace strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and the active ontology profiles).
+3. `Kylix.Auth.SignatureVerifier` verifies an RSA-SHA256 signature over the canonical `kylix:tx:v1` payload (see README) against the validator public key held in server state. HTTP `signature` fields are standard Base64 of the raw RSA signature.
 4. On success the server calls storage `store/1` with the statement plus validator, signature, timestamp, and hash, then broadcasts `{:transaction_accepted, payload}` on `Kylix.PubSub` topic `kylix:transactions`.
 5. The storage facade selects the adapter from `:persist_adapter`:
    - `:memory` → `DAGEngine` (ETS tables plus subject/predicate/object indexes)
    - `:disk` → `PersistentDAGEngine` (in-memory map and subject/predicate/object indexes mirrored to disk)
 6. `GET /query` calls `Kylix.Query.SparqlEngine.execute/1`. That function accepts only the lineage-suite subset, evaluates basic graph patterns through storage `query/1`, and can apply `COUNT` and `GROUP BY`.
 
-`POST /validators` calls `Kylix.add_validator/3`. The new validator is accepted only when `known_by` is already on the roster. The public key is stored in `BlockchainServer` state. A successful add broadcasts `:validators_changed` on topic `kylix:validators`.
+`POST /validators` calls `Kylix.add_validator/4`. The new validator is accepted only when `known_by` is already on the roster and the request carries a valid RSA-SHA256 endorsement from that validator over the canonical `kylix:validator:v2` payload of the new id, PEM public key, and `known_by`. Existing ids and duplicate public keys are rejected. The PEM is written atomically to `validators_dir/<id>.pub` and reloaded on boot. A successful add broadcasts `:validators_changed` on topic `kylix:validators`.
 
 The LiveView pages are overview (`/`), submit (`/submit`), query console (`/console`), lineage graph (`/lineage`), and validators (`/roster`). Front-end assets are built with `mix assets.build` (Tailwind and esbuild Hex packages).
 
@@ -41,11 +41,11 @@ The LiveView pages are overview (`/`), submit (`/submit`), query console (`/cons
 
 1. Reads `:db_path` (default `"data/dag_storage"`), `:validators_dir` (default `"config/validators"`), and `:api_port` (default `4000`).
 2. Creates `:db_path` when the disk adapter is selected.
-3. Loads the boot roster from `validators_dir/*.pub`. Each regular file contributes a validator id equal to the filename without `.pub`. Directories that happen to end in `.pub` are ignored.
+3. `BlockchainServer` loads the boot roster from `validators_dir/*.pub`. Only regular files whose PEM public keys decode successfully contribute a validator id equal to the filename without `.pub`. Directories that happen to end in `.pub` are ignored.
 4. Starts a `:rest_for_one` supervisor named `Kylix.Supervisor` with:
    - the selected storage adapter (`PersistentDAGEngine` receives `db_path`)
    - `Phoenix.PubSub` named `Kylix.PubSub`
-   - `Kylix.BlockchainServer`, which loads public-key file contents with `SignatureVerifier.load_public_keys/1`
+   - `Kylix.BlockchainServer`, which PEM-decodes `validators_dir/*.pub` with `SignatureVerifier.load_public_keys/1` and builds the roster from those decoded keys
    - `Kylix.API.Server` when `Application.get_env(:kylix, :start_api_server, true)` is true. That server starts `KylixWeb.Endpoint` on `:api_port`.
 
 `config/config.exs` sets `persist_adapter: :disk` and `ontology_profiles: [:prov_o, :epcis_cbv, :gs1_web]`. `config/test.exs` sets `persist_adapter: :memory` and `start_api_server: false`. `config/dev.exs` sets `db_path: "data/dev/dag_storage"`.

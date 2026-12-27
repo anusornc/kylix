@@ -1,7 +1,9 @@
 defmodule KylixWeb.DashboardLiveTest do
   use KylixWeb.ConnCase, async: false
 
+  alias Kylix.Auth.SignatureVerifier
   alias Kylix.Test.Attester
+  alias Kylix.Test.BootValidator
 
   test "GET / renders the live overview", %{conn: conn} do
     {:ok, view, html} = live(conn, ~p"/")
@@ -87,7 +89,7 @@ defmodule KylixWeb.DashboardLiveTest do
           predicate: "prov:wasGeneratedBy",
           object: "activity:plot",
           validator_id: "integration_validator",
-          signature: "not-a-real-signature"
+          signature: "%%%not-base64%%%"
         }
       )
       |> render_submit()
@@ -136,20 +138,60 @@ defmodule KylixWeb.DashboardLiveTest do
 
   test "roster live-updates after a validator is added", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/roster")
+    {public_key, _private_key} = Attester.generate_keys()
+    {:ok, pem} = SignatureVerifier.public_key_to_pem(public_key)
+    signature = BootValidator.endorse!("roster_live_validator", pem)
 
     html =
       view
       |> form("#validatorForm",
         validator: %{
           validator_id: "roster_live_validator",
-          pubkey: "demo-key",
-          known_by: "integration_validator"
+          pubkey: pem,
+          known_by: "integration_validator",
+          signature: Base.encode64(signature)
         }
       )
       |> render_submit()
 
     assert html =~ "Validator added: roster_live_validator"
     assert render(view) =~ "roster_live_validator"
+  end
+
+  test "roster form rejects an unsigned or invalid endorsement", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/roster")
+    {public_key, _private_key} = Attester.generate_keys()
+    {:ok, pem} = SignatureVerifier.public_key_to_pem(public_key)
+
+    html =
+      view
+      |> form("#validatorForm",
+        validator: %{
+          validator_id: "unsigned_roster_validator",
+          pubkey: pem,
+          known_by: "integration_validator",
+          signature: "%%%not-base64%%%"
+        }
+      )
+      |> render_submit()
+
+    assert html =~ "Failed to add validator: invalid_signature"
+    refute render(view) =~ "unsigned_roster_validator"
+
+    html =
+      view
+      |> form("#validatorForm",
+        validator: %{
+          validator_id: "forged_roster_validator",
+          pubkey: pem,
+          known_by: "integration_validator",
+          signature: Base.encode64(<<1, 2, 3, 4>>)
+        }
+      )
+      |> render_submit()
+
+    assert html =~ "Failed to add validator"
+    refute render(view) =~ "forged_roster_validator"
   end
 
   test "query console example buttons fill the question", %{conn: conn} do
@@ -168,7 +210,8 @@ defmodule KylixWeb.DashboardLiveTest do
         validator: %{
           validator_id: "new_validator",
           pubkey: "not-a-key",
-          known_by: "missing_validator"
+          known_by: "missing_validator",
+          signature: Base.encode64(<<0>>)
         }
       )
       |> render_submit()

@@ -15,12 +15,14 @@ defmodule Kylix.Security.AttackResistanceTest do
     end
 
     {public_key, private_key} = Attester.generate_keys()
+    {public_key2, private_key2} = Attester.generate_keys()
     attester = Attester.seed("attester1", public_key)
-    attester2 = Attester.seed("attester2", public_key)
+    attester2 = Attester.seed("attester2", public_key2)
 
     {:ok,
      %{
        private_key: private_key,
+       private_key2: private_key2,
        public_key: public_key,
        attester: attester,
        attester2: attester2,
@@ -33,8 +35,8 @@ defmodule Kylix.Security.AttackResistanceTest do
       private_key: private_key,
       attester: attester
     } do
-      other_hash = hash_transaction("other_subject", "predicate", "object", attester)
-      bad_signature = sign(other_hash, private_key)
+      other_payload = transaction_payload("other_subject", "predicate", "object", attester)
+      bad_signature = sign(other_payload, private_key)
 
       result =
         Kylix.add_transaction(
@@ -65,15 +67,15 @@ defmodule Kylix.Security.AttackResistanceTest do
       private_key: private_key,
       attester: attester
     } do
-      tx_hash =
-        hash_transaction(
+      payload =
+        transaction_payload(
           "original_subject",
           "original_predicate",
           "original_object",
           attester
         )
 
-      signature = sign(tx_hash, private_key)
+      signature = sign(payload, private_key)
 
       {:ok, _tx_id} =
         Kylix.add_transaction(
@@ -100,8 +102,8 @@ defmodule Kylix.Security.AttackResistanceTest do
   describe "transaction replay attacks" do
     test "prevents exact transaction replay", %{private_key: private_key, attester: attester} do
       unique_subject = "subject-#{System.monotonic_time()}"
-      tx_hash = hash_transaction(unique_subject, "predicate", "object", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload(unique_subject, "predicate", "object", attester)
+      signature = sign(payload, private_key)
 
       {:ok, _} =
         Kylix.add_transaction(
@@ -127,18 +129,19 @@ defmodule Kylix.Security.AttackResistanceTest do
 
     test "allows different RDF triples with the same subject", %{
       private_key: private_key,
+      private_key2: private_key2,
       attester: attester,
       attester2: attester2
     } do
-      tx_hash1 =
-        hash_transaction(
+      payload1 =
+        transaction_payload(
           "entity:document1",
           "prov:wasGeneratedBy",
           "activity:process1",
           attester
         )
 
-      signature1 = sign(tx_hash1, private_key)
+      signature1 = sign(payload1, private_key)
 
       {:ok, _} =
         Kylix.add_transaction(
@@ -149,15 +152,15 @@ defmodule Kylix.Security.AttackResistanceTest do
           signature1
         )
 
-      tx_hash2 =
-        hash_transaction(
+      payload2 =
+        transaction_payload(
           "entity:document1",
           "prov:wasAttributedTo",
           "agent:user1",
           attester2
         )
 
-      signature2 = sign(tx_hash2, private_key)
+      signature2 = sign(payload2, private_key2)
 
       result =
         Kylix.add_transaction(
@@ -178,8 +181,8 @@ defmodule Kylix.Security.AttackResistanceTest do
       private_key: private_key,
       attester: attester
     } do
-      tx_hash = hash_transaction("subject", "predicate", "object", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload("subject", "predicate", "object", attester)
+      signature = sign(payload, private_key)
 
       modified_signature =
         binary_part(signature, 0, 5) <>
@@ -204,7 +207,8 @@ defmodule Kylix.Security.AttackResistanceTest do
           "malicious_validator",
           "malicious_pubkey",
           # Not in the trusted validator set
-          "unknown_validator"
+          "unknown_validator",
+          <<0>>
         )
 
       # Should reject
@@ -214,8 +218,8 @@ defmodule Kylix.Security.AttackResistanceTest do
 
   describe "RDF structural attacks" do
     test "rejects invalid RDF structures", %{private_key: private_key, attester: attester} do
-      tx_hash = hash_transaction("", "predicate", "object", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload("", "predicate", "object", attester)
+      signature = sign(payload, private_key)
 
       result1 =
         Kylix.add_transaction(
@@ -228,8 +232,8 @@ defmodule Kylix.Security.AttackResistanceTest do
 
       assert {:error, :invalid_subject} = result1
 
-      tx_hash = hash_transaction("subject", "", "object", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload("subject", "", "object", attester)
+      signature = sign(payload, private_key)
 
       result2 =
         Kylix.add_transaction(
@@ -242,8 +246,8 @@ defmodule Kylix.Security.AttackResistanceTest do
 
       assert {:error, :invalid_predicate} = result2
 
-      tx_hash = hash_transaction("subject", "predicate", "", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload("subject", "predicate", "", attester)
+      signature = sign(payload, private_key)
 
       result3 =
         Kylix.add_transaction(
@@ -258,15 +262,15 @@ defmodule Kylix.Security.AttackResistanceTest do
     end
 
     test "validates PROV-O relationships", %{private_key: private_key, attester: attester} do
-      tx_hash =
-        hash_transaction(
+      payload =
+        transaction_payload(
           "activity:process1",
           "prov:wasGeneratedBy",
           "entity:document1",
           attester
         )
 
-      signature = sign(tx_hash, private_key)
+      signature = sign(payload, private_key)
 
       result =
         Kylix.add_transaction(
@@ -284,15 +288,15 @@ defmodule Kylix.Security.AttackResistanceTest do
 
   describe "malformed transaction attacks" do
     test "handles malformed subject gracefully", %{private_key: private_key, attester: attester} do
-      tx_hash =
-        hash_transaction(
+      payload =
+        transaction_payload(
           "<script>alert('xss')</script>",
           "predicate",
           "object",
           attester
         )
 
-      signature = sign(tx_hash, private_key)
+      signature = sign(payload, private_key)
 
       result =
         Kylix.add_transaction(
@@ -319,8 +323,8 @@ defmodule Kylix.Security.AttackResistanceTest do
 
     test "rejects oversized transaction data", %{private_key: private_key, attester: attester} do
       large_subject = String.duplicate("A", 1_100_000)
-      tx_hash = hash_transaction(large_subject, "predicate", "object", attester)
-      signature = sign(tx_hash, private_key)
+      payload = transaction_payload(large_subject, "predicate", "object", attester)
+      signature = sign(payload, private_key)
 
       result =
         Kylix.add_transaction(

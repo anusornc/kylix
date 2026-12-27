@@ -16,7 +16,7 @@ mix assets.build
 mix test
 ```
 
-`config/validators/` is gitignored. Tests copy `test/fixtures/validators/integration_validator.pub` into place when needed.
+`config/validators/` is gitignored. Tests generate a real RSA `integration_validator` key pair when a usable PEM is missing.
 
 ## Local CI checks
 

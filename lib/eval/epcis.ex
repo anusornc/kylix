@@ -75,8 +75,8 @@ defmodule Kylix.Eval.Epcis do
   end
 
   defp record_triple(s, p, o, validator_id, private_key) do
-    tx_hash = SignatureVerifier.hash_transaction(s, p, o, validator_id)
-    signature = SignatureVerifier.sign(tx_hash, private_key)
+    payload = SignatureVerifier.transaction_payload(s, p, o, validator_id)
+    signature = SignatureVerifier.sign(payload, private_key)
     Kylix.add_transaction(s, p, o, validator_id, signature)
   end
 
