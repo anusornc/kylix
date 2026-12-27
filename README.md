@@ -112,7 +112,7 @@ Then the same `GET /query` returns:
 {"data":[{"activity":"activity:plot"}],"status":"success"}
 ```
 
-`GET /query` takes the query in the `q` parameter. Queries outside the lineage suite are rejected. The HTTP server rejects a request line longer than Cowboy's default 8,000-byte limit with HTTP 414; there is no `POST /query` endpoint. Development writes persist under `data/dev/dag_storage/nodes/*.bin`.
+`GET /query` takes the query in the `q` parameter. Queries outside the lineage suite are rejected. The HTTP server rejects a request line longer than Bandit's default 10,000-byte limit with HTTP 414; there is no `POST /query` endpoint. Development writes persist under `data/dev/dag_storage/nodes/*.bin`.
 
 ## Dashboard
 

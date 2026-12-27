@@ -119,7 +119,7 @@ curl -sS -G http://localhost:4000/query \
 
 A successful response is `{"status":"success","data":[...]}`. A rejected or unparsable query returns HTTP 400 with `{"status":"error","message":"Query failed: ..."}`.
 
-`GET /query` puts the query in the request line. Cowboy rejects a request line longer than its default 8,000-byte limit with an empty HTTP 414 before the engine's 16,384-byte cap can run. There is no `POST /query` endpoint. Keep HTTP queries short enough for that request-line limit; `SparqlEngine.execute/1` still applies `max_query_bytes` to queries that reach the engine.
+`GET /query` puts the query in the request line. Bandit rejects a request line longer than its default 10,000-byte limit with HTTP 414 before the engine's 16,384-byte cap can run. There is no `POST /query` endpoint. Keep HTTP queries short enough for that request-line limit; `SparqlEngine.execute/1` still applies `max_query_bytes` to queries that reach the engine.
 
 The Fig1 queries live in `eval/queries/`. The Chiang Rai EPCIS queries live in `eval/epcis/queries/`.
 
