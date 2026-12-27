@@ -53,4 +53,22 @@ defmodule Kylix.API.RouterQueryTest do
     assert response["message"] =~ "not in the lineage suite"
     refute response["message"] == "Query failed: syntax error"
   end
+
+  test "GET /query returns 400 when a query resource cap is exceeded" do
+    previous = Application.get_env(:kylix, :query_limits)
+    Application.put_env(:kylix, :query_limits, Keyword.put(previous || [], :max_query_bytes, 16))
+
+    on_exit(fn ->
+      Application.put_env(:kylix, :query_limits, previous)
+    end)
+
+    query = ~s(SELECT ?activity WHERE { "entity:fig1" prov:wasGeneratedBy ?activity . })
+    conn = conn(:get, "/query?" <> URI.encode_query(%{"q" => query}))
+    conn = Router.call(conn, @opts)
+
+    assert conn.status == 400
+    response = Jason.decode!(conn.resp_body)
+    assert response["status"] == "error"
+    assert response["message"] =~ "query limit exceeded: query byte size"
+  end
 end

@@ -132,6 +132,30 @@ defmodule Kylix.API.RouterTest do
       assert response["message"] == "Malformed JSON"
     end
 
+    test "a non-parser exception raised at the parser stage is not 400/413/415" do
+      :meck.new(Plug.Parsers, [:passthrough])
+
+      on_exit(fn ->
+        try do
+          :meck.unload(Plug.Parsers)
+        rescue
+          _ -> :ok
+        end
+      end)
+
+      :meck.expect(Plug.Parsers, :call, fn _conn, _opts ->
+        raise "parser stage boom"
+      end)
+
+      conn =
+        conn(:post, "/transactions", Jason.encode!(%{"subject" => "sub1"}))
+        |> put_req_header("content-type", "application/json")
+
+      assert_raise RuntimeError, "parser stage boom", fn ->
+        Router.call(conn, @opts)
+      end
+    end
+
     test "an unrelated exception is not turned into 400/413/415" do
       payload =
         Jason.encode!(%{

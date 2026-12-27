@@ -82,7 +82,9 @@ defmodule Kylix.MixProject do
       # use for mocking
       {:meck, "~> 1.1", only: :test},
       # use for parsing
-      {:nimble_parsec, "~> 1.4.2"}
+      {:nimble_parsec, "~> 1.4.2"},
+      # property-based parser tests
+      {:stream_data, "~> 1.1", only: :test}
     ]
   end
 

@@ -28,11 +28,11 @@ Master data uses GS1 Web Vocabulary terms: `gs1:Product`, `gs1:gtin`,
 `gs1:physicalLocationName`.
 
 The traced retail pack is
-`https://id.gs1.org/01/08850001234025/21/CR-R-001`. Because the SPARQL subset
-has no `UNION` or `ORDER BY`, `trace-item` and `current-disposition` follow that
-pack through ObjectEvents that list it in `epcis:epcList`. The current
-disposition is the row with the latest `eventTime` (`retail_sold` at
-`2026-01-18T07:20:00Z`).
+`https://id.gs1.org/01/08850001234025/21/CR-R-001`. `trace-item` and
+`current-disposition` follow that pack through ObjectEvents that list it in
+`epcis:epcList`. `trace-item` orders those events by `eventTime`.
+`current-disposition` uses `ORDER BY DESC(?eventTime) LIMIT 1` and returns the
+latest row (`retail_sold` at `2026-01-18T07:20:00Z`).
 
 Invalid events in `chiang-rai.json` must be rejected by mapping or by the
 EPCIS/CBV and GS1 Web profiles.

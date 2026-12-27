@@ -4,7 +4,12 @@ import Config
 
 config :kylix,
   persist_adapter: :disk,
-  ontology_profiles: [:prov_o, :epcis_cbv, :gs1_web]
+  ontology_profiles: [:prov_o, :epcis_cbv, :gs1_web],
+  query_limits: [
+    max_query_bytes: 16_384,
+    max_triple_patterns: 32,
+    max_rows: 10_000
+  ]
 
 config :kylix, KylixWeb.Endpoint,
   adapter: Bandit.PhoenixAdapter,

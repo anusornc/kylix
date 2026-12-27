@@ -23,7 +23,9 @@ defmodule KylixWeb.ConsoleLive do
     {"EPCIS shipping events",
      "SELECT ?event\nWHERE { ?event epcis:bizStep cbv:BizStep-shipping . }"},
     {"EPCIS pack disposition",
-     "SELECT ?event ?eventTime ?disposition\nWHERE {\n  ?event epcis:epcList \"https://id.gs1.org/01/08850001234025/21/CR-R-001\" .\n  ?event epcis:eventTime ?eventTime .\n  ?event epcis:disposition ?disposition .\n}"}
+     "SELECT ?event ?eventTime ?disposition\nWHERE {\n  ?event epcis:epcList \"https://id.gs1.org/01/08850001234025/21/CR-R-001\" .\n  ?event epcis:eventTime ?eventTime .\n  ?event epcis:disposition ?disposition .\n}"},
+    {"EPCIS latest disposition",
+     "SELECT ?event ?eventTime ?disposition\nWHERE {\n  ?event epcis:epcList <https://id.gs1.org/01/08850001234025/21/CR-R-001> .\n  ?event epcis:eventTime ?eventTime .\n  ?event epcis:disposition ?disposition .\n}\nORDER BY DESC(?eventTime)\nLIMIT 1"}
   ]
 
   @impl true
@@ -54,8 +56,8 @@ defmodule KylixWeb.ConsoleLive do
       <p class="eyebrow">Lineage suite</p>
       <h1>Query console</h1>
       <p class="lede">
-        Ask lineage questions with SELECT patterns, optional COUNT, and optional GROUP BY.
-        Fig1 predicates use the <code>prov:</code> prefix. Quoted strings match stored values exactly, which is how GS1 CBV predicates are queried today.
+        Ask lineage questions with SELECT patterns, optional COUNT, GROUP BY, ORDER BY, and LIMIT.
+        Full IRIs in <code>&lt;...&gt;</code> and quoted strings match stored values exactly. Fig1 predicates use the <code>prov:</code> prefix.
       </p>
     </div>
 

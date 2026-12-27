@@ -55,8 +55,6 @@ defmodule Kylix.Eval.LineageSubsetTest do
     {"DROP", "DROP GRAPH <http://example.org/>"},
     {"LOAD", "LOAD <http://example.org/data>"},
     {"CLEAR", "CLEAR GRAPH <http://example.org/>"},
-    {"ORDER BY", "SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } ORDER BY ?s"},
-    {"LIMIT", "SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } LIMIT 1"},
     {"OFFSET", "SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } OFFSET 1"},
     {"SUM", "SELECT (SUM(?e) AS ?n) WHERE { ?e prov:wasAttributedTo \"agent:alice\" }"},
     {"AVG", "SELECT (AVG(?e) AS ?n) WHERE { ?e prov:wasAttributedTo \"agent:alice\" }"},
@@ -76,8 +74,10 @@ defmodule Kylix.Eval.LineageSubsetTest do
     end
   end
 
-  test "execute rejects lowercase order by" do
-    assert_rejected("SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } order by ?s")
+  test "execute accepts lowercase order by" do
+    query = "SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } order by ?s"
+    assert {:ok, results} = SparqlEngine.execute(query)
+    assert results == [%{"s" => "activity:plot"}]
   end
 
   test "execute does not rewrite a non-SELECT string into SELECT" do
@@ -110,8 +110,16 @@ defmodule Kylix.Eval.LineageSubsetTest do
            ]
   end
 
-  test "execute rejects ORDER BY split across whitespace" do
-    assert_rejected("SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } ORDER\nBY ?s")
+  test "execute accepts ORDER BY split across whitespace" do
+    query = "SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } ORDER\nBY ?s"
+    assert {:ok, results} = SparqlEngine.execute(query)
+    assert results == [%{"s" => "activity:plot"}]
+  end
+
+  test "execute accepts LIMIT" do
+    query = "SELECT ?s WHERE { \"entity:fig1\" prov:wasGeneratedBy ?s } LIMIT 1"
+    assert {:ok, results} = SparqlEngine.execute(query)
+    assert results == [%{"s" => "activity:plot"}]
   end
 
   test "only execute/1 is public" do

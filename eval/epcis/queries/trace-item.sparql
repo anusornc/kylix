@@ -1,7 +1,8 @@
 SELECT ?event ?bizStep ?bizLocation ?eventTime
 WHERE {
-  ?event epcis:epcList "https://id.gs1.org/01/08850001234025/21/CR-R-001" .
+  ?event epcis:epcList <https://id.gs1.org/01/08850001234025/21/CR-R-001> .
   ?event epcis:bizStep ?bizStep .
   ?event epcis:bizLocation ?bizLocation .
   ?event epcis:eventTime ?eventTime .
 }
+ORDER BY ?eventTime

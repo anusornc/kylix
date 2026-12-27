@@ -5,7 +5,7 @@
 
 Kylix is a permissioned blockchain with an embedded ontology and knowledge graph for data traceability. Each accepted transaction is a signed triple (`subject`, `predicate`, `object`). Ontology profiles shape-check selected predicates: PROV-O for `prov:wasGeneratedBy` and `prov:wasAttributedTo`, EPCIS 2.0 / CBV 2.0 for event type, `bizStep`, `disposition`, and related fields, and the GS1 Web Vocabulary for `gs1:gtin` and `gs1:globalLocationNumber`, including GS1 mod-10 check digits. Unknown predicates stay accepted. The node stores those statements and answers lineage and EPCIS traceability questions over the resulting graph.
 
-`Kylix.Query.SparqlEngine.execute/1` implements the lineage-suite subset used by the Fig1 and Chiang Rai evaluations: `SELECT` with triple patterns, optional `COUNT`, and optional `GROUP BY`. Compact names may use the `prov:`, `epcis:`, `cbv:`, `gs1:`, or `rdf:` prefixes. Fig1 predicates include `prov:wasGeneratedBy`, `prov:used`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`, and `prov:wasAssociatedWith`.
+`Kylix.Query.SparqlEngine.execute/1` implements the lineage-suite subset used by the Fig1 and Chiang Rai evaluations: `SELECT` with triple patterns, optional `COUNT`, optional `GROUP BY`, optional `ORDER BY` on one selected variable (`ASC`/`DESC`), and optional `LIMIT n`. Keywords are case-insensitive. Compact names may use the `prov:`, `epcis:`, `cbv:`, `gs1:`, or `rdf:` prefixes. Full IRIs in `<...>` match stored strings exactly; prefixes are not expanded. Query evaluation enforces configurable `:query_limits` on byte size, triple-pattern count, and row count. Fig1 predicates include `prov:wasGeneratedBy`, `prov:used`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`, and `prov:wasAssociatedWith`.
 
 ## Requirements
 
@@ -112,7 +112,7 @@ Then the same `GET /query` returns:
 {"data":[{"activity":"activity:plot"}],"status":"success"}
 ```
 
-`GET /query` takes the query in the `q` parameter. Queries outside the lineage suite are rejected. Development writes persist under `data/dev/dag_storage/nodes/*.bin`.
+`GET /query` takes the query in the `q` parameter. Queries outside the lineage suite are rejected. The HTTP server rejects a request line longer than Bandit's default 10,000-byte limit with HTTP 414; there is no `POST /query` endpoint. Development writes persist under `data/dev/dag_storage/nodes/*.bin`.
 
 ## Dashboard
 

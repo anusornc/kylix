@@ -1,6 +1,8 @@
 SELECT ?event ?eventTime ?disposition
 WHERE {
-  ?event epcis:epcList "https://id.gs1.org/01/08850001234025/21/CR-R-001" .
+  ?event epcis:epcList <https://id.gs1.org/01/08850001234025/21/CR-R-001> .
   ?event epcis:eventTime ?eventTime .
   ?event epcis:disposition ?disposition .
 }
+ORDER BY DESC(?eventTime)
+LIMIT 1
