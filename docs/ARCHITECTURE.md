@@ -28,7 +28,7 @@ flowchart LR
 4. On success the server calls storage `store/1` with the statement plus validator, signature, timestamp, and hash, then broadcasts `{:transaction_accepted, payload}` on `Kylix.PubSub` topic `kylix:transactions`.
 5. The storage facade selects the adapter from `:persist_adapter`:
    - `:memory` → `DAGEngine` (ETS tables plus subject/predicate/object indexes)
-   - `:disk` → `PersistentDAGEngine` (in-memory map mirrored to disk)
+   - `:disk` → `PersistentDAGEngine` (in-memory map and subject/predicate/object indexes mirrored to disk)
 6. `GET /query` calls `Kylix.Query.SparqlEngine.execute/1`. That function accepts only the lineage-suite subset, evaluates basic graph patterns through storage `query/1`, and can apply `COUNT` and `GROUP BY`.
 
 `POST /validators` calls `Kylix.add_validator/3`. The new validator is accepted only when `known_by` is already on the roster. The public key is stored in `BlockchainServer` state. A successful add broadcasts `:validators_changed` on topic `kylix:validators`.
@@ -68,7 +68,7 @@ With the disk adapter, each stored node is one file:
 #{db_path}/nodes/#{id}.bin
 ```
 
-`id` is the unused decimal string chosen by storage `unused_id/1`. The file body is `:erlang.term_to_binary/1` of the stored map. On boot, `PersistentDAGEngine` reads every `*.bin` file in `nodes/` with `:erlang.binary_to_term/2` (`:safe`) and rebuilds the in-memory map.
+`id` is a decimal string from a monotonic `next_id` counter restored on load. The file body is `:erlang.term_to_binary/1` of the stored map. Writes go to `#{id}.bin.tmp`, are fsynced, then renamed to `#{id}.bin`. On boot, `PersistentDAGEngine` reads every `*.bin` file in `nodes/` with `:erlang.binary_to_term/2` (`:safe`) and rebuilds the in-memory map and indexes. Truncated or corrupt `.bin` files are quarantined under `#{db_path}/quarantine/` and skipped so startup can continue. Leftover `*.tmp` files are ignored.
 
 In development that directory is `data/dev/dag_storage/nodes/`. In production the default is `data/dag_storage/nodes/`. `/data/` is gitignored.
 

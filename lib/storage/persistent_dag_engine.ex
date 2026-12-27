@@ -6,6 +6,7 @@ defmodule Kylix.Storage.PersistentDAGEngine do
 
   @db_dir "data/dag_storage"
   @nodes_dir "nodes"
+  @quarantine_dir "quarantine"
 
   def start_link(opts \\ []) do
     db_path = Keyword.get(opts, :db_path, @db_dir)
@@ -22,24 +23,87 @@ defmodule Kylix.Storage.PersistentDAGEngine do
 
     File.mkdir_p!(Path.join(db_path, @nodes_dir))
 
-    {:ok, %{db_path: db_path, nodes: load_nodes(db_path)}}
+    {nodes, next_id} = load_nodes(db_path)
+
+    {:ok,
+     %{
+       db_path: db_path,
+       nodes: nodes,
+       next_id: next_id,
+       subject_index: build_index(nodes, :subject),
+       predicate_index: build_index(nodes, :predicate),
+       object_index: build_index(nodes, :object)
+     }}
   end
 
   defp load_nodes(db_path) do
     dir = Path.join(db_path, @nodes_dir)
 
-    list_bin_files(dir)
-    |> Enum.reduce(%{}, fn file, acc ->
-      node_id = Path.rootname(file)
+    {nodes, max_id} =
+      dir
+      |> list_bin_files()
+      |> Enum.sort_by(&node_sort_key/1)
+      |> Enum.reduce({%{}, 0}, fn file, {acc, max_id} ->
+        load_node_file(db_path, dir, file, acc, max_id)
+      end)
 
-      node_data =
-        dir
-        |> Path.join(file)
-        |> File.read!()
-        |> :erlang.binary_to_term([:safe])
+    {nodes, max_id + 1}
+  end
 
-      Map.put(acc, node_id, node_data)
-    end)
+  defp load_node_file(db_path, dir, file, acc, max_id) do
+    node_id = Path.rootname(file)
+    max_id = max(max_id, parse_node_id(node_id))
+    path = Path.join(dir, file)
+
+    case read_node(path) do
+      {:ok, node_data} ->
+        {Map.put(acc, node_id, node_data), max_id}
+
+      {:error, reason} ->
+        quarantine_node(db_path, file, reason)
+        {acc, max_id}
+    end
+  end
+
+  defp read_node(path) do
+    case File.read(path) do
+      {:ok, binary} -> decode_node(binary)
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp decode_node(binary) do
+    {:ok, :erlang.binary_to_term(binary, [:safe])}
+  rescue
+    ArgumentError -> {:error, :corrupt}
+  end
+
+  defp quarantine_node(db_path, file, reason) do
+    src = Path.join([db_path, @nodes_dir, file])
+    dest_dir = Path.join(db_path, @quarantine_dir)
+    File.mkdir_p!(dest_dir)
+    dest = unique_quarantine_path(dest_dir, file)
+
+    case File.rename(src, dest) do
+      :ok ->
+        Logger.error("Quarantined corrupt node file #{file}: #{inspect(reason)}")
+
+      {:error, rename_reason} ->
+        Logger.error(
+          "Skipping corrupt node file #{file}: #{inspect(reason)} " <>
+            "(quarantine failed: #{inspect(rename_reason)})"
+        )
+    end
+  end
+
+  defp unique_quarantine_path(dest_dir, file) do
+    dest = Path.join(dest_dir, file)
+
+    if File.exists?(dest) do
+      Path.join(dest_dir, "#{file}.#{System.unique_integer([:positive])}")
+    else
+      dest
+    end
   end
 
   defp list_bin_files(dir) do
@@ -52,10 +116,37 @@ defmodule Kylix.Storage.PersistentDAGEngine do
     end
   end
 
+  defp node_sort_key(file) do
+    file
+    |> Path.rootname()
+    |> parse_node_id()
+  end
+
+  defp parse_node_id(node_id) do
+    case Integer.parse(node_id) do
+      {id, ""} -> id
+      _ -> 0
+    end
+  end
+
+  defp build_index(nodes, field) do
+    Enum.reduce(nodes, %{}, fn {node_id, data}, acc ->
+      put_index_entry(acc, data, field, node_id)
+    end)
+  end
+
+  defp put_index_entry(index, data, field, node_id) do
+    if is_map(data) and Map.has_key?(data, field) do
+      Map.update(index, Map.get(data, field), [node_id], &[node_id | &1])
+    else
+      index
+    end
+  end
+
   @impl true
   def handle_call({:store, data}, _from, state) do
     if is_map(data) do
-      id = Kylix.Storage.unused_id(Map.keys(state.nodes))
+      id = Integer.to_string(state.next_id)
 
       case write_node(id, data, state) do
         {:ok, new_state} -> {:reply, {:ok, id}, new_state}
@@ -70,24 +161,50 @@ defmodule Kylix.Storage.PersistentDAGEngine do
   def handle_call({:query, pattern}, _from, state) do
     {s, p, o} = pattern
 
-    Logger.info("Querying with pattern {#{inspect(s)}, #{inspect(p)}, #{inspect(o)}}")
+    Logger.debug("Querying with pattern {#{inspect(s)}, #{inspect(p)}, #{inspect(o)}}")
 
     matches =
-      state.nodes
-      |> Enum.filter(fn {_node_id, data} ->
-        is_map(data) and
-          (s == nil or Map.get(data, :subject) == s) and
-          (p == nil or Map.get(data, :predicate) == p) and
-          (o == nil or Map.get(data, :object) == o)
-      end)
+      state
+      |> lookup_candidates(s, p, o)
+      |> Enum.filter(fn {_node_id, data} -> pattern_match?(data, s, p, o) end)
 
-    results =
-      Enum.map(matches, fn {node_id, data} ->
-        {node_id, data, []}
-      end)
-
-    Logger.info("Query results: #{inspect(results)}")
+    results = Enum.map(matches, fn {node_id, data} -> {node_id, data, []} end)
+    Logger.debug("Query matched #{length(results)} nodes")
     {:reply, {:ok, results}, state}
+  end
+
+  defp lookup_candidates(state, s, _p, _o) when s != nil do
+    lookup_index(state, state.subject_index, s)
+  end
+
+  defp lookup_candidates(state, _s, _p, o) when o != nil do
+    lookup_index(state, state.object_index, o)
+  end
+
+  defp lookup_candidates(state, _s, p, _o) when p != nil do
+    lookup_index(state, state.predicate_index, p)
+  end
+
+  defp lookup_candidates(state, _s, _p, _o), do: Map.to_list(state.nodes)
+
+  defp lookup_index(state, index, key) do
+    index
+    |> Map.get(key, [])
+    |> Enum.reverse()
+    |> Enum.map(fn node_id ->
+      case Map.fetch(state.nodes, node_id) do
+        {:ok, data} -> {node_id, data}
+        :error -> nil
+      end
+    end)
+    |> Enum.filter(&(&1 != nil))
+  end
+
+  defp pattern_match?(data, s, p, o) do
+    is_map(data) and
+      (s == nil or Map.get(data, :subject) == s) and
+      (p == nil or Map.get(data, :predicate) == p) and
+      (o == nil or Map.get(data, :object) == o)
   end
 
   defp write_node(node_id, data, state) do
@@ -96,13 +213,73 @@ defmodule Kylix.Storage.PersistentDAGEngine do
     if Map.has_key?(state.nodes, node_id) or File.exists?(node_path) do
       {:error, :id_collision}
     else
-      serialized_data = :erlang.term_to_binary(data)
-      :ok = File.write!(node_path, serialized_data)
+      persist_written_node(node_path, node_id, data, state)
+    end
+  end
 
-      new_state = %{state | nodes: Map.put(state.nodes, node_id, data)}
+  defp persist_written_node(node_path, node_id, data, state) do
+    case atomic_write(node_path, data) do
+      :ok ->
+        Logger.debug("Node #{node_id} persisted to disk")
+        {:ok, put_node(state, node_id, data)}
 
-      Logger.info("Node #{node_id} persisted to disk")
-      {:ok, new_state}
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp put_node(state, node_id, data) do
+    %{
+      state
+      | nodes: Map.put(state.nodes, node_id, data),
+        next_id: state.next_id + 1,
+        subject_index: put_index_entry(state.subject_index, data, :subject, node_id),
+        predicate_index: put_index_entry(state.predicate_index, data, :predicate, node_id),
+        object_index: put_index_entry(state.object_index, data, :object, node_id)
+    }
+  end
+
+  defp atomic_write(path, data) do
+    tmp_path = path <> ".tmp"
+    serialized_data = :erlang.term_to_binary(data)
+
+    case File.open(tmp_path, [:write, :binary]) do
+      {:ok, fd} ->
+        finish_atomic_write(fd, tmp_path, path, serialized_data)
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  defp finish_atomic_write(fd, tmp_path, path, serialized_data) do
+    result = write_and_sync(fd, serialized_data)
+    File.close(fd)
+
+    case result do
+      :ok ->
+        rename_tmp(tmp_path, path)
+
+      {:error, reason} ->
+        _ = File.rm(tmp_path)
+        {:error, reason}
+    end
+  end
+
+  defp write_and_sync(fd, serialized_data) do
+    with :ok <- IO.binwrite(fd, serialized_data) do
+      :file.sync(fd)
+    end
+  end
+
+  defp rename_tmp(tmp_path, path) do
+    case File.rename(tmp_path, path) do
+      :ok ->
+        :ok
+
+      {:error, reason} ->
+        _ = File.rm(tmp_path)
+        {:error, reason}
     end
   end
 end
