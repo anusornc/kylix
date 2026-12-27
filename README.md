@@ -61,6 +61,18 @@ curl -sS -X POST http://localhost:4000/transactions \
 {"message":"Malformed JSON","status":"error"}
 ```
 
+A request body over the 1MB JSON parser limit on those POST routes returns HTTP 413:
+
+```json
+{"message":"Request body too large","status":"error"}
+```
+
+An unsupported content type on those POST routes, including `text/plain`, `application/x-www-form-urlencoded`, or a missing `content-type` with a body, returns HTTP 415:
+
+```json
+{"message":"Unsupported media type","status":"error"}
+```
+
 On a fresh node, a lineage query returns an empty result list:
 
 ```bash

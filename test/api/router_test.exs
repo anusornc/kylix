@@ -132,6 +132,33 @@ defmodule Kylix.API.RouterTest do
       assert response["status"] == "error"
       assert response["message"] == "Malformed JSON"
     end
+
+    test "an unrelated exception is not turned into 400/413/415" do
+      payload =
+        Jason.encode!(%{
+          "subject" => "sub1",
+          "predicate" => "pred1",
+          "object" => "obj1",
+          "validator_id" => "val1",
+          "signature" => "sig1"
+        })
+
+      :meck.expect(Kylix, :add_transaction, fn _, _, _, _, _ ->
+        raise "unrelated boom"
+      end)
+
+      conn =
+        conn(:post, "/transactions", payload)
+        |> put_req_header("content-type", "application/json")
+
+      error =
+        assert_raise Plug.Conn.WrapperError, fn ->
+          Router.call(conn, @opts)
+        end
+
+      assert error.kind == :error
+      assert %RuntimeError{message: "unrelated boom"} = error.reason
+    end
   end
 
   describe "GET /query" do
