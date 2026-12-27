@@ -25,4 +25,6 @@ defmodule KylixWeb.Router do
       live("/roster", RosterLive, :index)
     end
   end
+
+  forward("/", KylixWeb.Unmatched)
 end

@@ -13,7 +13,19 @@ defmodule Kylix.Ontology.EpcisMapping do
   ObjectEvent, AggregationEvent, TransactionEvent, and AssociationEvent;
   `parentID` on AggregationEvent and AssociationEvent; a non-empty
   `bizTransactionList` on TransactionEvent; and at least one input or output
-  identifier list on TransformationEvent.
+  identifier or quantity list on TransformationEvent.
+
+  TransformationEvent `inputQuantityList` and `outputQuantityList` follow the
+  same compact-CURIE style as the other #188 lists. Each QuantityElement
+  becomes `{eventID} epcis:inputQuantityList|outputQuantityList {epcClass}`.
+  Optional `quantity` and `uom` hang off that class identifier, matching how
+  `bizTransactionType` hangs off a transaction id:
+
+  * `{epcClass} epcis:quantity {decimal}`
+  * `{epcClass} epcis:uom {code}`
+
+  Quantity lists are never dropped. A missing `epcClass`, a non-object
+  element, or a non-binary identifier returns `{:error, :invalid_epcis_event}`.
   """
 
   alias Kylix.Ontology.Cbv
@@ -36,39 +48,67 @@ defmodule Kylix.Ontology.EpcisMapping do
          {:ok, event_id} <- fetch_required(event, "eventID"),
          {:ok, event_time} <- fetch_required(event, "eventTime"),
          {:ok, offset} <- fetch_required(event, "eventTimeZoneOffset"),
-         :ok <- check_type_fields(type, event) do
-      triples =
-        [
-          {event_id, "rdf:type", "epcis:" <> type},
-          {event_id, "epcis:eventTime", event_time},
-          {event_id, "epcis:eventTimeZoneOffset", offset}
-        ]
-        |> add_optional(event_id, event, "action", "epcis:action")
-        |> add_biz_step(event_id, event)
-        |> add_disposition(event_id, event, "disposition", "epcis:disposition")
-        |> add_disposition(
-          event_id,
-          event,
-          "persistentDisposition",
-          "epcis:persistentDisposition"
-        )
-        |> add_optional(event_id, event, "readPoint", "epcis:readPoint")
-        |> add_optional(event_id, event, "bizLocation", "epcis:bizLocation")
-        |> add_optional(event_id, event, "parentID", "epcis:parentID")
-        |> add_optional(event_id, event, "transformationID", "epcis:transformationID")
-        |> add_list(event_id, event, "epcList", "epcis:epcList")
-        |> add_list(event_id, event, "childEPCs", "epcis:childEPCs")
-        |> add_list(event_id, event, "inputEPCList", "epcis:inputEPCList")
-        |> add_list(event_id, event, "outputEPCList", "epcis:outputEPCList")
-        |> add_biz_transactions(event_id, event)
-        |> add_sources(event_id, event, "sourceList", "epcis:sourceList")
-        |> add_sources(event_id, event, "destinationList", "epcis:destinationList")
-
-      {:ok, triples}
+         :ok <- check_type_fields(type, event),
+         {:ok, triples} <- build_triples(event_id, type, event_time, offset, event) do
+      {:ok, Enum.reverse(triples)}
     end
   end
 
   def to_triples(_), do: {:error, :invalid_epcis_event}
+
+  defp build_triples(event_id, type, event_time, offset, event) do
+    triples = [
+      {event_id, "epcis:eventTimeZoneOffset", offset},
+      {event_id, "epcis:eventTime", event_time},
+      {event_id, "rdf:type", "epcis:" <> type}
+    ]
+
+    with {:ok, triples} <- add_optional(triples, event_id, event, "action", "epcis:action"),
+         {:ok, triples} <- add_biz_step(triples, event_id, event),
+         {:ok, triples} <-
+           add_disposition(triples, event_id, event, "disposition", "epcis:disposition"),
+         {:ok, triples} <-
+           add_disposition(
+             triples,
+             event_id,
+             event,
+             "persistentDisposition",
+             "epcis:persistentDisposition"
+           ),
+         {:ok, triples} <- add_optional(triples, event_id, event, "readPoint", "epcis:readPoint"),
+         {:ok, triples} <-
+           add_optional(triples, event_id, event, "bizLocation", "epcis:bizLocation"),
+         {:ok, triples} <- add_optional(triples, event_id, event, "parentID", "epcis:parentID"),
+         {:ok, triples} <-
+           add_optional(triples, event_id, event, "transformationID", "epcis:transformationID"),
+         {:ok, triples} <- add_list(triples, event_id, event, "epcList", "epcis:epcList"),
+         {:ok, triples} <- add_list(triples, event_id, event, "childEPCs", "epcis:childEPCs"),
+         {:ok, triples} <-
+           add_list(triples, event_id, event, "inputEPCList", "epcis:inputEPCList"),
+         {:ok, triples} <-
+           add_list(triples, event_id, event, "outputEPCList", "epcis:outputEPCList"),
+         {:ok, triples} <-
+           add_quantity_list(
+             triples,
+             event_id,
+             event,
+             "inputQuantityList",
+             "epcis:inputQuantityList"
+           ),
+         {:ok, triples} <-
+           add_quantity_list(
+             triples,
+             event_id,
+             event,
+             "outputQuantityList",
+             "epcis:outputQuantityList"
+           ),
+         {:ok, triples} <- add_biz_transactions(triples, event_id, event),
+         {:ok, triples} <-
+           add_sources(triples, event_id, event, "sourceList", "epcis:sourceList") do
+      add_sources(triples, event_id, event, "destinationList", "epcis:destinationList")
+    end
+  end
 
   defp fetch_type(event) do
     case Map.get(event, "type") do
@@ -137,110 +177,233 @@ defmodule Kylix.Ontology.EpcisMapping do
     end
   end
 
-  defp add_optional(triples, _id, event, key, predicate) do
-    case Map.get(event, key) do
-      value when is_binary(value) and value != "" ->
-        triples ++ [{event_id(triples), predicate, value}]
+  defp add_optional(triples, event_id, event, key, predicate) do
+    case Map.fetch(event, key) do
+      :error ->
+        {:ok, triples}
 
-      _ ->
-        triples
+      {:ok, value} when is_binary(value) and value != "" ->
+        {:ok, [{event_id, predicate, value} | triples]}
+
+      {:ok, ""} ->
+        {:ok, triples}
+
+      {:ok, _value} ->
+        {:error, :invalid_epcis_event}
     end
   end
 
-  defp add_biz_step(triples, _id, event) do
-    case Map.get(event, "bizStep") do
-      value when is_binary(value) and value != "" ->
-        triples ++ [{event_id(triples), "epcis:bizStep", Cbv.biz_step_curie(value)}]
+  defp add_biz_step(triples, event_id, event) do
+    case Map.fetch(event, "bizStep") do
+      :error ->
+        {:ok, triples}
 
-      _ ->
-        triples
+      {:ok, value} when is_binary(value) and value != "" ->
+        {:ok, [{event_id, "epcis:bizStep", Cbv.biz_step_curie(value)} | triples]}
+
+      {:ok, ""} ->
+        {:ok, triples}
+
+      {:ok, _value} ->
+        {:error, :invalid_epcis_event}
     end
   end
 
-  defp add_disposition(triples, _id, event, key, predicate) do
-    case Map.get(event, key) do
-      value when is_binary(value) and value != "" ->
-        triples ++ [{event_id(triples), predicate, Cbv.disposition_curie(value)}]
+  defp add_disposition(triples, event_id, event, key, predicate) do
+    case Map.fetch(event, key) do
+      :error ->
+        {:ok, triples}
 
-      list when is_list(list) ->
-        Enum.reduce(list, triples, fn value, acc ->
-          acc ++ [{event_id(acc), predicate, Cbv.disposition_curie(value)}]
+      {:ok, value} when is_binary(value) and value != "" ->
+        {:ok, [{event_id, predicate, Cbv.disposition_curie(value)} | triples]}
+
+      {:ok, ""} ->
+        {:ok, triples}
+
+      {:ok, list} when is_list(list) ->
+        prepend_disposition_list(triples, event_id, predicate, list)
+
+      {:ok, _value} ->
+        {:error, :invalid_epcis_event}
+    end
+  end
+
+  defp prepend_disposition_list(triples, event_id, predicate, list) do
+    Enum.reduce_while(list, {:ok, triples}, fn
+      value, {:ok, acc} when is_binary(value) and value != "" ->
+        {:cont, {:ok, [{event_id, predicate, Cbv.disposition_curie(value)} | acc]}}
+
+      _value, _acc ->
+        {:halt, {:error, :invalid_epcis_event}}
+    end)
+  end
+
+  defp add_list(triples, event_id, event, key, predicate) do
+    case Map.fetch(event, key) do
+      :error ->
+        {:ok, triples}
+
+      {:ok, list} when is_list(list) ->
+        prepend_binary_list(triples, event_id, predicate, list)
+
+      {:ok, _value} ->
+        {:error, :invalid_epcis_event}
+    end
+  end
+
+  defp prepend_binary_list(triples, event_id, predicate, list) do
+    Enum.reduce_while(list, {:ok, triples}, fn
+      value, {:ok, acc} when is_binary(value) and value != "" ->
+        {:cont, {:ok, [{event_id, predicate, value} | acc]}}
+
+      _value, _acc ->
+        {:halt, {:error, :invalid_epcis_event}}
+    end)
+  end
+
+  defp add_quantity_list(triples, event_id, event, key, predicate) do
+    case Map.fetch(event, key) do
+      :error ->
+        {:ok, triples}
+
+      {:ok, list} when is_list(list) ->
+        Enum.reduce_while(list, {:ok, triples}, fn entry, {:ok, acc} ->
+          case prepend_quantity(acc, event_id, predicate, entry) do
+            {:ok, next} -> {:cont, {:ok, next}}
+            error -> {:halt, error}
+          end
         end)
 
-      _ ->
-        triples
+      {:ok, _value} ->
+        {:error, :invalid_epcis_event}
     end
   end
 
-  defp add_list(triples, _id, event, key, predicate) do
-    case Map.get(event, key) do
-      list when is_list(list) ->
-        Enum.reduce(list, triples, fn value, acc ->
-          acc ++ [{event_id(acc), predicate, value}]
+  defp prepend_quantity(triples, event_id, predicate, %{"epcClass" => class} = entry)
+       when is_binary(class) and class != "" do
+    triples = [{event_id, predicate, class} | triples]
+
+    with {:ok, triples} <- prepend_quantity_value(triples, class, Map.get(entry, "quantity")) do
+      prepend_uom(triples, class, Map.get(entry, "uom"))
+    end
+  end
+
+  defp prepend_quantity(_triples, _event_id, _predicate, _entry) do
+    {:error, :invalid_epcis_event}
+  end
+
+  defp prepend_quantity_value(triples, _class, nil), do: {:ok, triples}
+
+  defp prepend_quantity_value(triples, class, quantity) when is_integer(quantity) do
+    {:ok, [{class, "epcis:quantity", Integer.to_string(quantity)} | triples]}
+  end
+
+  defp prepend_quantity_value(triples, class, quantity) when is_float(quantity) do
+    {:ok, [{class, "epcis:quantity", Float.to_string(quantity)} | triples]}
+  end
+
+  defp prepend_quantity_value(triples, class, quantity)
+       when is_binary(quantity) and quantity != "" do
+    {:ok, [{class, "epcis:quantity", quantity} | triples]}
+  end
+
+  defp prepend_quantity_value(_triples, _class, _quantity), do: {:error, :invalid_epcis_event}
+
+  defp prepend_uom(triples, _class, nil), do: {:ok, triples}
+
+  defp prepend_uom(triples, class, uom) when is_binary(uom) and uom != "" do
+    {:ok, [{class, "epcis:uom", uom} | triples]}
+  end
+
+  defp prepend_uom(_triples, _class, _uom), do: {:error, :invalid_epcis_event}
+
+  defp add_biz_transactions(triples, event_id, event) do
+    case Map.fetch(event, "bizTransactionList") do
+      :error ->
+        {:ok, triples}
+
+      {:ok, list} when is_list(list) ->
+        Enum.reduce_while(list, {:ok, triples}, fn entry, {:ok, acc} ->
+          case prepend_biz_transaction(acc, event_id, entry) do
+            {:ok, next} -> {:cont, {:ok, next}}
+            error -> {:halt, error}
+          end
         end)
 
-      _ ->
-        triples
+      {:ok, _value} ->
+        {:error, :invalid_epcis_event}
     end
   end
 
-  defp add_biz_transactions(triples, _id, event) do
-    case Map.get(event, "bizTransactionList") do
-      list when is_list(list) ->
-        Enum.reduce(list, triples, &append_biz_transaction(&2, &1))
-
-      _ ->
-        triples
-    end
-  end
-
-  defp append_biz_transaction(triples, %{"bizTransaction" => id} = tx) when is_binary(id) do
-    triples = triples ++ [{event_id(triples), "epcis:bizTransactionList", id}]
+  defp prepend_biz_transaction(triples, event_id, %{"bizTransaction" => id} = tx)
+       when is_binary(id) and id != "" do
+    triples = [{event_id, "epcis:bizTransactionList", id} | triples]
 
     case Map.get(tx, "type") do
       type when is_binary(type) and type != "" ->
-        triples ++ [{id, "epcis:bizTransactionType", Cbv.biz_transaction_type_curie(type)}]
+        {:ok, [{id, "epcis:bizTransactionType", Cbv.biz_transaction_type_curie(type)} | triples]}
 
-      _ ->
-        triples
+      nil ->
+        {:ok, triples}
+
+      "" ->
+        {:ok, triples}
+
+      _type ->
+        {:error, :invalid_epcis_event}
     end
   end
 
-  defp append_biz_transaction(triples, id) when is_binary(id) do
-    triples ++ [{event_id(triples), "epcis:bizTransactionList", id}]
+  defp prepend_biz_transaction(triples, event_id, id) when is_binary(id) and id != "" do
+    {:ok, [{event_id, "epcis:bizTransactionList", id} | triples]}
   end
 
-  defp append_biz_transaction(triples, _), do: triples
+  defp prepend_biz_transaction(_triples, _event_id, _entry), do: {:error, :invalid_epcis_event}
 
-  defp add_sources(triples, _id, event, key, predicate) do
-    case Map.get(event, key) do
-      list when is_list(list) ->
-        Enum.reduce(list, triples, fn entry, acc -> append_source(acc, predicate, entry) end)
+  defp add_sources(triples, event_id, event, key, predicate) do
+    case Map.fetch(event, key) do
+      :error ->
+        {:ok, triples}
 
-      _ ->
-        triples
+      {:ok, list} when is_list(list) ->
+        Enum.reduce_while(list, {:ok, triples}, fn entry, {:ok, acc} ->
+          case prepend_source(acc, event_id, predicate, entry) do
+            {:ok, next} -> {:cont, {:ok, next}}
+            error -> {:halt, error}
+          end
+        end)
+
+      {:ok, _value} ->
+        {:error, :invalid_epcis_event}
     end
   end
 
-  defp append_source(triples, predicate, %{"source" => id} = entry) when is_binary(id) do
-    append_source_or_dest(triples, predicate, id, Map.get(entry, "type"))
+  defp prepend_source(triples, event_id, predicate, %{"source" => id} = entry)
+       when is_binary(id) and id != "" do
+    prepend_source_or_dest(triples, event_id, predicate, id, Map.get(entry, "type"))
   end
 
-  defp append_source(triples, predicate, %{"destination" => id} = entry) when is_binary(id) do
-    append_source_or_dest(triples, predicate, id, Map.get(entry, "type"))
+  defp prepend_source(triples, event_id, predicate, %{"destination" => id} = entry)
+       when is_binary(id) and id != "" do
+    prepend_source_or_dest(triples, event_id, predicate, id, Map.get(entry, "type"))
   end
 
-  defp append_source(triples, _predicate, _), do: triples
+  defp prepend_source(_triples, _event_id, _predicate, _entry) do
+    {:error, :invalid_epcis_event}
+  end
 
-  defp append_source_or_dest(triples, predicate, id, type) do
-    triples = triples ++ [{event_id(triples), predicate, id}]
+  defp prepend_source_or_dest(triples, event_id, predicate, id, type) do
+    triples = [{event_id, predicate, id} | triples]
 
-    if is_binary(type) and type != "" do
-      triples ++ [{id, "epcis:sourceOrDestinationType", Cbv.source_dest_type_curie(type)}]
-    else
-      triples
+    cond do
+      is_binary(type) and type != "" ->
+        {:ok, [{id, "epcis:sourceOrDestinationType", Cbv.source_dest_type_curie(type)} | triples]}
+
+      type in [nil, ""] ->
+        {:ok, triples}
+
+      true ->
+        {:error, :invalid_epcis_event}
     end
   end
-
-  defp event_id([{id, _, _} | _]), do: id
 end

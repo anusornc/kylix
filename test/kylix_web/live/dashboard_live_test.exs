@@ -24,6 +24,9 @@ defmodule KylixWeb.DashboardLiveTest do
     {:ok, view, html} = live(conn, ~p"/console")
 
     assert html =~ "Query console"
+    assert html =~ "epcis:bizStep"
+    assert html =~ "cbv:BizStep-"
+    refute html =~ "which is how GS1 CBV predicates are queried today"
     assert html =~ "Run Query"
     assert has_element?(view, "#lineageQuery")
     refute html =~ "SPARQL"

@@ -55,7 +55,7 @@ defmodule KylixWeb.ConsoleLive do
       <h1>Query console</h1>
       <p class="lede">
         Ask lineage questions with SELECT patterns, optional COUNT, and optional GROUP BY.
-        Fig1 predicates use the <code>prov:</code> prefix. Quoted strings match stored values exactly, which is how GS1 CBV predicates are queried today.
+        Fig1 predicates use the <code>prov:</code> prefix. GS1 predicates and values use compact CURIEs such as <code>epcis:bizStep</code> and <code>cbv:BizStep-shipping</code>. Quoted strings match stored identifiers exactly.
       </p>
     </div>
 

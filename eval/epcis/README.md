@@ -19,6 +19,7 @@ check digits; they are not issued GS1 Company Prefixes.
 | `disposition` | `{eventID} epcis:disposition cbv:Disp-{name}` |
 | `readPoint` / `bizLocation` | `{eventID} epcis:readPoint\|bizLocation {URI}` |
 | `epcList` / `childEPCs` / `inputEPCList` / `outputEPCList` | one triple per identifier |
+| `inputQuantityList` / `outputQuantityList` | `{eventID} epcis:inputQuantityList\|outputQuantityList {epcClass}`; optional `{epcClass} epcis:quantity {value}` and `{epcClass} epcis:uom {code}` |
 | `parentID` / `transformationID` | `{eventID} epcis:parentID\|transformationID {URI}` |
 | `bizTransactionList` | `{eventID} epcis:bizTransactionList {id}` and `{id} epcis:bizTransactionType cbv:BTT-{type}` |
 | `sourceList` / `destinationList` | `{eventID} epcis:sourceList\|destinationList {id}` and `{id} epcis:sourceOrDestinationType cbv:SDT-{type}` |

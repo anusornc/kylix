@@ -8,7 +8,7 @@ defmodule KylixWeb.ErrorPagesTest do
   test "JSON errors keep the status/message shape" do
     assert KylixWeb.ErrorJSON.render("404.json", %{}) == %{
              status: "error",
-             message: "Not Found"
+             message: "Route not found"
            }
   end
 end

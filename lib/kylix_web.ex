@@ -3,7 +3,7 @@ defmodule KylixWeb do
   Entrypoints for the Phoenix dashboard: router, LiveViews, and HTML helpers.
   """
 
-  def static_paths, do: ~w(assets)
+  def static_paths, do: ~w(assets favicon.ico favicon.svg)
 
   def router do
     quote do

@@ -46,7 +46,7 @@ The LiveView pages are overview (`/`), submit (`/submit`), query console (`/cons
    - the selected storage adapter (`PersistentDAGEngine` receives `db_path`)
    - `Phoenix.PubSub` named `Kylix.PubSub`
    - `Kylix.BlockchainServer`, which loads public-key file contents with `SignatureVerifier.load_public_keys/1`
-   - `Kylix.API.Server` when `Application.get_env(:kylix, :start_api_server, true)` is true. That server starts `KylixWeb.Endpoint` on `:api_port`.
+   - `KylixWeb.Endpoint` when `Application.get_env(:kylix, :start_api_server, true)` is true. `Kylix.API.Server` supplies the Endpoint child spec and listens on `:api_port`. `start_link/1` and `stop/0` remain available for tests and Mix tasks.
 
 `config/config.exs` sets `persist_adapter: :disk` and `ontology_profiles: [:prov_o, :epcis_cbv, :gs1_web]`. `config/test.exs` sets `persist_adapter: :memory` and `start_api_server: false`. `config/dev.exs` sets `db_path: "data/dev/dag_storage"`.
 
@@ -55,7 +55,7 @@ The LiveView pages are overview (`/`), submit (`/submit`), query console (`/cons
 `Kylix.Ontology.validate_triple/3` runs every profile named in `:ontology_profiles`. Each profile ignores predicates it does not own.
 
 - `Kylix.Ontology.ProvO` keeps the original checks: `prov:wasGeneratedBy` requires an `entity:` subject and an `activity:` object; `prov:wasAttributedTo` requires an `entity:` subject and an `agent:` object. Failures return `{:error, :invalid_provenance_relationship}`. Other `prov:` predicates are accepted.
-- `Kylix.Ontology.EpcisCbv` checks EPCIS 2.0 / CBV 2.0 fields when those predicates are present: `rdf:type` of an `epcis:` class must be one of `ObjectEvent`, `AggregationEvent`, `TransactionEvent`, `TransformationEvent`, or `AssociationEvent`; `epcis:bizStep` and `epcis:disposition` (and `persistentDisposition`) must be CBV 2.0 code-list members; `epcis:action` must be `ADD`, `OBSERVE`, or `DELETE`; `epcis:eventTime` and `epcis:eventTimeZoneOffset` must match the EPCIS string shapes; `epcis:bizTransactionType` and `epcis:sourceOrDestinationType` must be CBV 2.0 members; required identifier links must be non-blank. Failures return `{:error, :invalid_epcis_relationship}`.
+- `Kylix.Ontology.EpcisCbv` checks EPCIS 2.0 / CBV 2.0 fields when those predicates are present: `rdf:type` of an `epcis:` class must be one of `ObjectEvent`, `AggregationEvent`, `TransactionEvent`, `TransformationEvent`, or `AssociationEvent`; `epcis:bizStep` and `epcis:disposition` (and `persistentDisposition`) must be CBV 2.0 code-list members; `epcis:action` must be `ADD`, `OBSERVE`, or `DELETE`; `epcis:eventTime` must be a calendar-valid ISO 8601 datetime with offset (`DateTime.from_iso8601/1`); `epcis:eventTimeZoneOffset` must be a real `±HH:MM` offset; `epcis:bizTransactionType` and `epcis:sourceOrDestinationType` must be CBV 2.0 members; required identifier links must be non-blank. Failures return `{:error, :invalid_epcis_relationship}`.
 - `Kylix.Ontology.Gs1Web` checks that `gs1:gtin` is 8, 12, 13, or 14 digits and that `gs1:globalLocationNumber` is 13 digits, and that both carry a valid GS1 mod-10 check digit. Failures return `{:error, :invalid_gs1_relationship}`.
 
 Unknown predicates stay accepted. `Kylix.Ontology.EpcisMapping.to_triples/1` maps a simplified EPCIS event map onto these compact CURIEs; see `eval/epcis/README.md`.

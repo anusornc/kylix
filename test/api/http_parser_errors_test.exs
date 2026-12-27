@@ -12,7 +12,7 @@ defmodule Kylix.API.HttpParserErrorsTest do
     stop_server()
     {:ok, _} = Application.ensure_all_started(:inets)
     {:ok, _} = Server.start_link(port: @port)
-    _ = :sys.get_state(Server)
+    wait_for_port(@port)
 
     on_exit(fn ->
       stop_server()
@@ -191,27 +191,25 @@ defmodule Kylix.API.HttpParserErrorsTest do
     end
   end
 
+  defp wait_for_port(port, attempts \\ 50)
+
+  defp wait_for_port(_port, 0), do: flunk("Endpoint did not start listening")
+
+  defp wait_for_port(port, attempts) do
+    case :gen_tcp.connect(~c"127.0.0.1", port, [:binary, active: false], 50) do
+      {:ok, sock} ->
+        :gen_tcp.close(sock)
+        :ok
+
+      {:error, _reason} ->
+        Process.sleep(20)
+        wait_for_port(port, attempts - 1)
+    end
+  end
+
   defp stop_server do
-    if pid = Process.whereis(Kylix.API.Server) do
-      try do
-        GenServer.stop(pid, :normal, 1000)
-      catch
-        :exit, _ -> :ok
-      end
-    end
-
-    if pid = Process.whereis(Kylix.API.Supervisor) do
-      try do
-        Supervisor.stop(pid, :normal, 1000)
-      catch
-        :exit, _ -> :ok
-      end
-    end
-
-    try do
-      Server.stop()
-    catch
-      _, _ -> :ok
-    end
+    Server.stop()
+  catch
+    _, _ -> :ok
   end
 end

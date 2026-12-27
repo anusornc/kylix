@@ -79,6 +79,17 @@ defmodule Kylix.Ontology.EpcisCbvTest do
              EpcisCbv.validate_triple("evt:1", "epcis:eventTimeZoneOffset", "ICT")
   end
 
+  test "rejects impossible eventTime and eventTimeZoneOffset values" do
+    assert {:error, :invalid_epcis_relationship} =
+             EpcisCbv.validate_triple("evt:1", "epcis:eventTime", "2026-99-99T99:99:99+99:99")
+
+    assert {:error, :invalid_epcis_relationship} =
+             EpcisCbv.validate_triple("evt:1", "epcis:eventTime", "2026-02-30T00:00:00Z")
+
+    assert {:error, :invalid_epcis_relationship} =
+             EpcisCbv.validate_triple("evt:1", "epcis:eventTimeZoneOffset", "+99:99")
+  end
+
   test "accepts CBV business transaction and source/destination types" do
     assert :ok =
              EpcisCbv.validate_triple("desadv:1", "epcis:bizTransactionType", "cbv:BTT-desadv")

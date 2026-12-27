@@ -127,4 +127,63 @@ defmodule Kylix.Ontology.EpcisMappingTest do
     assert {"https://id.gs1.org/414/8850001234032", "epcis:sourceOrDestinationType",
             "cbv:SDT-location"} in triples
   end
+
+  test "maps TransformationEvent quantity lists onto class identifiers" do
+    event = %{
+      "type" => "TransformationEvent",
+      "eventID" => "https://example.org/kylix/chiang-rai/evt/02-roast-qty",
+      "eventTime" => "2026-01-15T04:00:00Z",
+      "eventTimeZoneOffset" => "+07:00",
+      "inputQuantityList" => [
+        %{
+          "epcClass" => "https://id.gs1.org/01/08850001234018/10/CR-G-LOT",
+          "quantity" => 20,
+          "uom" => "KGM"
+        }
+      ],
+      "outputQuantityList" => [
+        %{
+          "epcClass" => "https://id.gs1.org/01/08850001234025/10/CR-R-LOT",
+          "quantity" => 18.5,
+          "uom" => "KGM"
+        }
+      ]
+    }
+
+    assert {:ok, triples} = EpcisMapping.to_triples(event)
+
+    assert {"https://example.org/kylix/chiang-rai/evt/02-roast-qty", "epcis:inputQuantityList",
+            "https://id.gs1.org/01/08850001234018/10/CR-G-LOT"} in triples
+
+    assert {"https://id.gs1.org/01/08850001234018/10/CR-G-LOT", "epcis:quantity", "20"} in triples
+
+    assert {"https://id.gs1.org/01/08850001234018/10/CR-G-LOT", "epcis:uom", "KGM"} in triples
+
+    assert {"https://example.org/kylix/chiang-rai/evt/02-roast-qty", "epcis:outputQuantityList",
+            "https://id.gs1.org/01/08850001234025/10/CR-R-LOT"} in triples
+
+    assert {"https://id.gs1.org/01/08850001234025/10/CR-R-LOT", "epcis:quantity", "18.5"} in triples
+  end
+
+  test "rejects a non-binary disposition list element" do
+    event = Map.put(@event, "disposition", [123])
+    assert {:error, :invalid_epcis_event} = EpcisMapping.to_triples(event)
+  end
+
+  test "rejects a non-binary epcList element" do
+    event = Map.put(@event, "epcList", [123])
+    assert {:error, :invalid_epcis_event} = EpcisMapping.to_triples(event)
+  end
+
+  test "rejects a malformed quantity list element" do
+    event = %{
+      "type" => "TransformationEvent",
+      "eventID" => "https://example.org/kylix/chiang-rai/evt/bad-qty",
+      "eventTime" => "2026-01-15T04:00:00Z",
+      "eventTimeZoneOffset" => "+07:00",
+      "inputQuantityList" => [%{"quantity" => 1}]
+    }
+
+    assert {:error, :invalid_epcis_event} = EpcisMapping.to_triples(event)
+  end
 end

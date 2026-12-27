@@ -45,12 +45,9 @@ defmodule Kylix.Application do
     [
       persist_child(config),
       {Phoenix.PubSub, name: Kylix.PubSub},
-      {Kylix.BlockchainServer, [validators: validators, config_dir: config.validators_dir]},
-      if Application.get_env(:kylix, :start_api_server, true) do
-        {Kylix.API.Server, [port: config.api_port]}
-      end
+      {Kylix.BlockchainServer, [validators: validators, config_dir: config.validators_dir]}
+      | endpoint_children(config)
     ]
-    |> Enum.filter(&(&1 != nil))
   end
 
   defp persist_child(config) do
@@ -59,6 +56,14 @@ defmodule Kylix.Application do
     case module do
       Kylix.Storage.PersistentDAGEngine -> {module, [db_path: config.db_path]}
       _ -> {module, []}
+    end
+  end
+
+  defp endpoint_children(config) do
+    if Application.get_env(:kylix, :start_api_server, true) do
+      [{Kylix.API.Server, [port: config.api_port]}]
+    else
+      []
     end
   end
 end

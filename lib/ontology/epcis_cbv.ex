@@ -29,6 +29,7 @@ defmodule Kylix.Ontology.EpcisCbv do
 
   @required_links ~w(
     epcList childEPCs parentID inputEPCList outputEPCList
+    inputQuantityList outputQuantityList
     bizLocation readPoint bizTransactionList sourceList
     destinationList transformationID
   )
@@ -73,21 +74,33 @@ defmodule Kylix.Ontology.EpcisCbv do
     end
   end
 
-  defp check_event_time(o) do
-    if Regex.match?(~r/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\z/, o) do
-      :ok
+  defp check_present(_o), do: {:error, :invalid_epcis_relationship}
+
+  defp check_event_time(o) when is_binary(o) do
+    if String.contains?(o, "T") do
+      case DateTime.from_iso8601(o) do
+        {:ok, _datetime, _offset} -> :ok
+        {:error, _reason} -> {:error, :invalid_epcis_relationship}
+      end
     else
       {:error, :invalid_epcis_relationship}
     end
   end
 
-  defp check_offset(o) do
-    if Regex.match?(~r/\A[+-](?:0\d|1[0-3]):[0-5]\d\z|\A\+14:00\z|\A-14:00\z/, o) do
-      :ok
+  defp check_event_time(_o), do: {:error, :invalid_epcis_relationship}
+
+  defp check_offset(o) when is_binary(o) do
+    if Regex.match?(~r/\A[+-]\d{2}:\d{2}\z/, o) do
+      case DateTime.from_iso8601("1970-01-01T00:00:00" <> o) do
+        {:ok, _datetime, _offset} -> :ok
+        {:error, _reason} -> {:error, :invalid_epcis_relationship}
+      end
     else
       {:error, :invalid_epcis_relationship}
     end
   end
+
+  defp check_offset(_o), do: {:error, :invalid_epcis_relationship}
 
   defp event_type?(o) do
     Enum.any?(@event_types, fn name ->
