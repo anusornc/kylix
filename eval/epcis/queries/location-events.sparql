@@ -1,0 +1,6 @@
+SELECT ?event ?eventType ?bizStep
+WHERE {
+  ?event epcis:bizLocation "https://id.gs1.org/414/8850001234056" .
+  ?event rdf:type ?eventType .
+  ?event epcis:bizStep ?bizStep .
+}

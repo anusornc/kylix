@@ -1,6 +1,9 @@
 defmodule Kylix.Query.SparqlEngine do
   @moduledoc """
-  Lineage suite: ask provenance questions at execute/1.
+  Lineage suite: ask provenance and EPCIS traceability questions at execute/1.
+
+  Predicates and other compact names may use the `prov:`, `epcis:`, `cbv:`,
+  `gs1:`, or `rdf:` prefixes. `PREFIX` declarations stay outside the subset.
   """
 
   import NimbleParsec
@@ -9,6 +12,7 @@ defmodule Kylix.Query.SparqlEngine do
   optional_whitespace = ascii_string([?\s, ?\n, ?\r, ?\t], min: 0)
 
   ident = ascii_string([?a..?z, ?A..?Z, ?0..?9, ?_], min: 1)
+  curie_local = ascii_string([?a..?z, ?A..?Z, ?0..?9, ?_, ?-], min: 1)
 
   variable =
     ignore(string("?"))
@@ -21,12 +25,22 @@ defmodule Kylix.Query.SparqlEngine do
     |> ignore(string("\""))
     |> unwrap_and_tag(:literal)
 
-  prov =
-    ignore(string("prov:"))
-    |> concat(ident)
-    |> unwrap_and_tag(:prov)
+  prefix =
+    choice([
+      string("prov"),
+      string("epcis"),
+      string("cbv"),
+      string("gs1"),
+      string("rdf")
+    ])
 
-  node = choice([variable, quoted, prov])
+  curie =
+    prefix
+    |> ignore(string(":"))
+    |> concat(curie_local)
+    |> tag(:curie)
+
+  node = choice([variable, quoted, curie])
 
   triple_pattern =
     node
@@ -188,7 +202,7 @@ defmodule Kylix.Query.SparqlEngine do
 
   defp process_node({:variable, var}), do: "?" <> var
   defp process_node({:literal, value}), do: value
-  defp process_node({:prov, local}), do: "prov:" <> local
+  defp process_node({:curie, [prefix, local]}), do: prefix <> ":" <> local
   defp process_node(_), do: nil
 
   defp evaluate(query) do

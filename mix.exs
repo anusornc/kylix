@@ -7,7 +7,7 @@ defmodule Kylix.MixProject do
       version: "0.1.0",
       elixir: "~> 1.18",
       description:
-        "Permissioned blockchain with an embedded PROV-O knowledge graph for data traceability.",
+        "Permissioned blockchain with an embedded ontology knowledge graph for data traceability.",
       source_url: "https://github.com/anusornc/kylix",
       homepage_url: "https://github.com/anusornc/kylix",
       package: package(),

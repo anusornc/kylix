@@ -10,6 +10,7 @@ flowchart LR
   Router -->|"POST /transactions"| Server["Kylix.BlockchainServer"]
   Router -->|"GET /query"| Sparql["Kylix.Query.SparqlEngine.execute/1"]
   Server --> Validators["validator roster"]
+  Server --> Ontology["Kylix.Ontology profiles"]
   Server --> Sig["Kylix.Auth.SignatureVerifier"]
   Server -->|"store/1"| Storage["Kylix.Storage"]
   Sparql -->|"query/1"| Storage
@@ -18,7 +19,7 @@ flowchart LR
 ```
 
 1. `Kylix.API.Router` parses JSON on `POST /transactions` and `POST /validators`, and reads the `q` parameter on `GET /query`. `GET /validators` and `GET /` (HTML dashboard) are also routed here. A body that is not valid JSON on those POST routes returns HTTP 400 with `{"status":"error","message":"Malformed JSON"}`. A body over the 1MB JSON parser limit returns HTTP 413 with `{"status":"error","message":"Request body too large"}`. An unsupported content type, including `text/plain`, `application/x-www-form-urlencoded`, or a missing `content-type` with a body, returns HTTP 415 with `{"status":"error","message":"Unsupported media type"}`.
-2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and a small PROV-O shape check for `prov:wasGeneratedBy` and `prov:wasAttributedTo`).
+2. A transaction is handed to `Kylix.BlockchainServer.add_transaction/5`. The server checks that `validator_id` is on the in-memory roster, then validates the triple (non-empty strings, 1 MB field limit, duplicate `{subject, predicate, object}`, and the active ontology profiles).
 3. `Kylix.Auth.SignatureVerifier` hashes `subject|predicate|object|validator_id` with SHA-256 and verifies the RSA signature against the validator public key held in server state.
 4. On success the server calls storage `store/1` with the statement plus validator, signature, timestamp, and hash.
 5. The storage facade selects the adapter from `:persist_adapter`:
@@ -40,7 +41,17 @@ flowchart LR
    - `Kylix.BlockchainServer`, which loads public-key file contents with `SignatureVerifier.load_public_keys/1`
    - `Kylix.API.Server` when `Application.get_env(:kylix, :start_api_server, true)` is true
 
-`config/config.exs` sets `persist_adapter: :disk`. `config/test.exs` sets `persist_adapter: :memory` and `start_api_server: false`. `config/dev.exs` sets `db_path: "data/dev/dag_storage"`.
+`config/config.exs` sets `persist_adapter: :disk` and `ontology_profiles: [:prov_o, :epcis_cbv, :gs1_web]`. `config/test.exs` sets `persist_adapter: :memory` and `start_api_server: false`. `config/dev.exs` sets `db_path: "data/dev/dag_storage"`.
+
+## Ontology profiles
+
+`Kylix.Ontology.validate_triple/3` runs every profile named in `:ontology_profiles`. Each profile ignores predicates it does not own.
+
+- `Kylix.Ontology.ProvO` keeps the original checks: `prov:wasGeneratedBy` requires an `entity:` subject and an `activity:` object; `prov:wasAttributedTo` requires an `entity:` subject and an `agent:` object. Failures return `{:error, :invalid_provenance_relationship}`. Other `prov:` predicates are accepted.
+- `Kylix.Ontology.EpcisCbv` checks EPCIS 2.0 / CBV 2.0 fields when those predicates are present: `rdf:type` of an `epcis:` class must be one of `ObjectEvent`, `AggregationEvent`, `TransactionEvent`, `TransformationEvent`, or `AssociationEvent`; `epcis:bizStep` and `epcis:disposition` (and `persistentDisposition`) must be CBV 2.0 code-list members; `epcis:action` must be `ADD`, `OBSERVE`, or `DELETE`; `epcis:eventTime` and `epcis:eventTimeZoneOffset` must match the EPCIS string shapes; `epcis:bizTransactionType` and `epcis:sourceOrDestinationType` must be CBV 2.0 members; required identifier links must be non-blank. Failures return `{:error, :invalid_epcis_relationship}`.
+- `Kylix.Ontology.Gs1Web` checks that `gs1:gtin` is 8, 12, 13, or 14 digits and that `gs1:globalLocationNumber` is 13 digits. Failures return `{:error, :invalid_gs1_relationship}`.
+
+Unknown predicates stay accepted. `Kylix.Ontology.EpcisMapping.to_triples/1` maps a simplified EPCIS event map onto these compact CURIEs; see `eval/epcis/README.md`.
 
 ## On-disk layout
 
@@ -56,4 +67,4 @@ In development that directory is `data/dev/dag_storage/nodes/`. In production th
 
 ## Query subset
 
-`SparqlEngine.execute/1` is the only public function on the query engine. It accepts `SELECT` queries whose `WHERE` clause is one or more triple patterns. Variables are `?name`, literals are double-quoted strings, and predicates may be written as `prov:localName`. `COUNT` and `GROUP BY` are allowed. Constructs outside that lineage suite (`PREFIX`, `FILTER`, `OPTIONAL`, `UNION`, property paths, `SELECT *`, and the other forms listed in the engine) return `{:error, reason}` with a message that includes `"not in the lineage suite"`. A query that is in the subset but fails to parse returns `"Parse error: ..."` or `"Failed to parse entire query. Stopped at: ..."`.
+`SparqlEngine.execute/1` is the only public function on the query engine. It accepts `SELECT` queries whose `WHERE` clause is one or more triple patterns. Variables are `?name`, literals are double-quoted strings, and compact names may use the `prov:`, `epcis:`, `cbv:`, `gs1:`, or `rdf:` prefixes. CBV local names may contain hyphens (`cbv:BizStep-commissioning`). `COUNT` and `GROUP BY` are allowed. Constructs outside that lineage suite (`PREFIX`, `FILTER`, `OPTIONAL`, `UNION`, property paths, `SELECT *`, and the other forms listed in the engine) return `{:error, reason}` with a message that includes `"not in the lineage suite"`. A query that is in the subset but fails to parse returns `"Parse error: ..."` or `"Failed to parse entire query. Stopped at: ..."`.

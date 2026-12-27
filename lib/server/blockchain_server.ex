@@ -116,7 +116,7 @@ defmodule Kylix.BlockchainServer do
     with :ok <- validate_rdf_triple(s, p, o),
          :ok <- validate_transaction_size(s, p, o),
          :ok <- validate_not_duplicate(s, p, o),
-         :ok <- validate_prov_o_relationship(s, p, o) do
+         :ok <- Kylix.Ontology.validate_triple(s, p, o) do
       verify_and_accept_transaction(s, p, o, validator_id, signature, state)
     else
       {:error, reason} -> {{:error, reason}, state}
@@ -217,35 +217,6 @@ defmodule Kylix.BlockchainServer do
       !valid_predicate -> {:error, :invalid_predicate}
       !valid_object -> {:error, :invalid_object}
       true -> :ok
-    end
-  end
-
-  # Enhancement: Add PROV-O validation for common provenance patterns
-  defp validate_prov_o_relationship(s, p, o) do
-    # Only validate if it's a PROV-O predicate, otherwise skip
-    if String.starts_with?(p, "prov:") do
-      case p do
-        "prov:wasGeneratedBy" ->
-          # Validate that subject is an entity and object is an activity (simplified check)
-          if !String.starts_with?(s, "entity:") or !String.starts_with?(o, "activity:") do
-            {:error, :invalid_provenance_relationship}
-          else
-            :ok
-          end
-
-        "prov:wasAttributedTo" ->
-          # Validate that subject is an entity and object is
-          if !String.starts_with?(s, "entity:") or !String.starts_with?(o, "agent:") do
-            {:error, :invalid_provenance_relationship}
-          else
-            :ok
-          end
-
-        _ ->
-          :ok
-      end
-    else
-      :ok
     end
   end
 end

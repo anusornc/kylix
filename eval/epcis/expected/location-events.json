@@ -1,0 +1,27 @@
+[
+  {
+    "bizStep": "cbv:BizStep-receiving",
+    "event": "https://example.org/kylix/chiang-rai/evt/09-receive-store",
+    "eventType": "epcis:ObjectEvent"
+  },
+  {
+    "bizStep": "cbv:BizStep-unpacking",
+    "event": "https://example.org/kylix/chiang-rai/evt/10-unpack",
+    "eventType": "epcis:AggregationEvent"
+  },
+  {
+    "bizStep": "cbv:BizStep-stocking",
+    "event": "https://example.org/kylix/chiang-rai/evt/11-associate-shelf",
+    "eventType": "epcis:AssociationEvent"
+  },
+  {
+    "bizStep": "cbv:BizStep-stocking",
+    "event": "https://example.org/kylix/chiang-rai/evt/12-stock",
+    "eventType": "epcis:ObjectEvent"
+  },
+  {
+    "bizStep": "cbv:BizStep-retail_selling",
+    "event": "https://example.org/kylix/chiang-rai/evt/13-retail-sell",
+    "eventType": "epcis:ObjectEvent"
+  }
+]
