@@ -6,6 +6,9 @@ defmodule Kylix.Eval.Gs1EpcisCbvTest do
   alias Kylix.Test.Attester
 
   @fixture_path Path.expand("../../eval/gs1-epcis-cbv.json", __DIR__)
+  @pack "https://id.gs1.org/01/08850001234025/21/CR-R-001"
+  @commission "https://example.org/kylix/demo/evt/01-commission-roast"
+  @ship "https://example.org/kylix/demo/evt/03-ship"
 
   setup do
     App.restart()
@@ -16,42 +19,53 @@ defmodule Kylix.Eval.Gs1EpcisCbvTest do
     :ok
   end
 
-  test "records the GS1 EPCIS/CBV fixture" do
+  test "records the canonical EPCIS/CBV fixture" do
     facts = @fixture_path |> File.read!() |> Jason.decode!()
-    assert length(facts) == 19
+    assert length(facts) == 43
 
     assert {:ok, results} =
              SparqlEngine.execute("SELECT ?s ?p ?o WHERE { ?s ?p ?o . }")
 
-    assert length(results) == 19
+    assert length(results) == 43
   end
 
-  test "answers a quoted CBV bizStep question" do
+  test "answers a quoted epcis:bizStep question" do
     query = """
     SELECT ?step
-    WHERE { "activity:commission-lot" "cbv:bizStep" ?step . }
+    WHERE { "#{@commission}" "epcis:bizStep" ?step . }
     """
 
-    assert {:ok, [%{"step" => "urn:epcglobal:cbv:bizstep:commissioning"}]} =
-             SparqlEngine.execute(query)
+    assert {:ok, [%{"step" => "cbv:BizStep-commissioning"}]} = SparqlEngine.execute(query)
   end
 
-  test "answers a GS1 shipping event question" do
+  test "answers a shipping event question" do
     query = """
     SELECT ?event
-    WHERE { ?event "cbv:bizStep" "urn:epcglobal:cbv:bizstep:shipping" . }
+    WHERE { ?event "epcis:bizStep" "cbv:BizStep-shipping" . }
     """
 
-    assert {:ok, [%{"event" => "activity:ship-case"}]} = SparqlEngine.execute(query)
+    assert {:ok, [%{"event" => @ship}]} = SparqlEngine.execute(query)
   end
 
-  test "answers a GS1 case lineage question" do
+  test "answers a pack disposition question" do
     query = """
-    SELECT ?item
-    WHERE { "entity:case-0001" prov:wasDerivedFrom ?item . }
+    SELECT ?disposition
+    WHERE { "https://example.org/kylix/demo/evt/05-retail-sell" "epcis:disposition" ?disposition . }
     """
 
-    assert {:ok, [%{"item" => "entity:lot-2017"}]} = SparqlEngine.execute(query)
+    assert {:ok, [%{"disposition" => "cbv:Disp-retail_sold"}]} = SparqlEngine.execute(query)
+  end
+
+  test "finds events that list the traced pack" do
+    query = """
+    SELECT ?event
+    WHERE { ?event "epcis:epcList" "#{@pack}" . }
+    """
+
+    assert {:ok, rows} = SparqlEngine.execute(query)
+    events = Enum.map(rows, & &1["event"])
+    assert @commission in events
+    assert @ship in events
   end
 
   defp record_facts(facts, validator_id, private_key) do

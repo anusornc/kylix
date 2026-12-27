@@ -18,12 +18,12 @@ defmodule KylixWeb.ConsoleLive do
     {"Fig1 count",
      "SELECT (COUNT(?entity) AS ?n)\nWHERE { ?entity prov:wasAttributedTo \"agent:alice\" . }"},
     {"All triples", "SELECT ?s ?p ?o\nWHERE { ?s ?p ?o . }"},
-    {"GS1 CBV bizStep",
-     "SELECT ?step\nWHERE { \"activity:commission-lot\" \"cbv:bizStep\" ?step . }"},
-    {"GS1 shipping events",
-     "SELECT ?event\nWHERE { ?event \"cbv:bizStep\" \"urn:epcglobal:cbv:bizstep:shipping\" . }"},
-    {"GS1 case lineage",
-     "SELECT ?item\nWHERE { \"entity:case-0001\" prov:wasDerivedFrom ?item . }"}
+    {"EPCIS bizStep",
+     "SELECT ?step\nWHERE { \"https://example.org/kylix/demo/evt/01-commission-roast\" \"epcis:bizStep\" ?step . }"},
+    {"EPCIS shipping events",
+     "SELECT ?event\nWHERE { ?event \"epcis:bizStep\" \"cbv:BizStep-shipping\" . }"},
+    {"EPCIS pack disposition",
+     "SELECT ?event ?eventTime ?disposition\nWHERE {\n  ?event \"epcis:epcList\" \"https://id.gs1.org/01/08850001234025/21/CR-R-001\" .\n  ?event \"epcis:eventTime\" ?eventTime .\n  ?event \"epcis:disposition\" ?disposition .\n}"}
   ]
 
   @impl true

@@ -57,7 +57,7 @@ defmodule KylixWeb.SubmitLive do
           <input type="text" id="tx_predicate" name="tx[predicate]" value={@form[:predicate].value} required />
           <p class="hint">
             PROV-O shape checks apply to <code>prov:wasGeneratedBy</code> and <code>prov:wasAttributedTo</code>.
-            Other non-empty predicates, including GS1 CBV terms, are accepted.
+            EPCIS predicates use <code>epcis:bizStep</code> and <code>epcis:disposition</code>, with CBV objects such as <code>cbv:BizStep-shipping</code> and <code>cbv:Disp-in_transit</code>.
           </p>
         </div>
         <div class="field">

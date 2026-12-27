@@ -119,6 +119,7 @@ defmodule Kylix.API.DashboardData do
   defp prefix_kind("grai:" <> _), do: "gs1"
   defp prefix_kind("giai:" <> _), do: "gs1"
   defp prefix_kind("gsin:" <> _), do: "gs1"
+  defp prefix_kind("https://id.gs1.org/" <> _), do: "gs1"
   defp prefix_kind(_id), do: "resource"
 
   defp sort_key(tx) do

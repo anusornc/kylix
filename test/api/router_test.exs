@@ -10,8 +10,7 @@ defmodule Kylix.API.RouterTest do
   setup do
     # Modules to mock
     mocks = [
-      Kylix,
-      Kylix.API.Dashboard
+      Kylix
     ]
 
     # Setup mocks
@@ -303,18 +302,16 @@ defmodule Kylix.API.RouterTest do
   end
 
   describe "GET /" do
-    test "returns dashboard html" do
-      mock_html = "<html>Dashboard</html>"
-      :meck.expect(Kylix.API.Dashboard, :render, fn -> mock_html end)
-
+    test "is not a Plug dashboard route" do
       conn = conn(:get, "/")
       conn = Router.call(conn, @opts)
 
       assert conn.state == :sent
-      assert conn.status == 200
+      assert conn.status == 404
 
-      assert get_resp_header(conn, "content-type") == ["text/html; charset=utf-8"]
-      assert conn.resp_body == mock_html
+      response = Jason.decode!(conn.resp_body)
+      assert response["status"] == "error"
+      assert response["message"] == "Route not found"
     end
   end
 

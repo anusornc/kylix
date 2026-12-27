@@ -148,11 +148,11 @@ Active ontology profiles default to `[:prov_o, :epcis_cbv, :gs1_web]` (`config :
 
 ## GS1 EPCIS/CBV sample
 
-`eval/gs1-epcis-cbv.json` is a nineteen-fact sample that mixes PROV-O with GS1 identifiers (`sgtin:`, `sscc:`) and CBV terms (`cbv:bizStep`, `cbv:disp`). The current lineage parser accepts unquoted `prov:` predicates; CBV predicates are queried as quoted strings, for example:
+`eval/gs1-epcis-cbv.json` is a canonical EPCIS/CBV sample aligned with the mapping in PR #188: event identifiers, `rdf:type epcis:ObjectEvent`, `epcis:bizStep` / `epcis:disposition`, CBV objects `cbv:BizStep-*` / `cbv:Disp-*`, and GS1 Digital Link URIs. The current lineage parser accepts unquoted `prov:` predicates; EPCIS predicates are queried as quoted strings until that ontology branch lands, for example:
 
 ```bash
 curl -sS -G http://localhost:4000/query \
-  --data-urlencode 'q=SELECT ?step WHERE { "activity:commission-lot" "cbv:bizStep" ?step . }'
+  --data-urlencode 'q=SELECT ?step WHERE { "https://example.org/kylix/demo/evt/01-commission-roast" "epcis:bizStep" ?step . }'
 ```
 
 The query console includes the same examples.

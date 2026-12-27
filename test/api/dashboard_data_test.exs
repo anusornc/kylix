@@ -85,51 +85,85 @@ defmodule Kylix.API.DashboardDataTest do
     record_triple(
       attester,
       private_key,
-      "entity:lot-2017",
-      "gs1:epc",
-      "sgtin:0614141.107346.2017"
+      "https://example.org/kylix/demo/evt/01-commission-roast",
+      "epcis:epcList",
+      "https://id.gs1.org/01/08850001234025/21/CR-R-001"
     )
 
     record_triple(
       attester,
       private_key,
-      "activity:commission-lot",
-      "cbv:bizStep",
-      "urn:epcglobal:cbv:bizstep:commissioning"
+      "https://example.org/kylix/demo/evt/01-commission-roast",
+      "epcis:bizStep",
+      "cbv:BizStep-commissioning"
     )
 
     record_triple(
       attester,
       private_key,
-      "entity:case-0001",
-      "gs1:epc",
-      "sscc:0614141.0000000001"
+      "https://example.org/kylix/demo/evt/02-pack",
+      "epcis:parentID",
+      "https://id.gs1.org/00/088500012340000018"
     )
 
-    record_triple(attester, private_key, "lgtin:0614141.012345.998877", "cbv:disp", "active")
-    record_triple(attester, private_key, "sgln:0614141.00001.0", "cbv:disp", "active")
-    record_triple(attester, private_key, "grai:0614141.00001.123", "cbv:disp", "active")
-    record_triple(attester, private_key, "giai:0614141.asset1", "cbv:disp", "active")
-    record_triple(attester, private_key, "gsin:0614141.000000001", "cbv:disp", "active")
+    record_triple(
+      attester,
+      private_key,
+      "lgtin:0614141.012345.998877",
+      "epcis:disposition",
+      "cbv:Disp-active"
+    )
+
+    record_triple(
+      attester,
+      private_key,
+      "sgln:0614141.00001.0",
+      "epcis:disposition",
+      "cbv:Disp-active"
+    )
+
+    record_triple(
+      attester,
+      private_key,
+      "grai:0614141.00001.123",
+      "epcis:disposition",
+      "cbv:Disp-active"
+    )
+
+    record_triple(
+      attester,
+      private_key,
+      "giai:0614141.asset1",
+      "epcis:disposition",
+      "cbv:Disp-active"
+    )
+
+    record_triple(
+      attester,
+      private_key,
+      "gsin:0614141.000000001",
+      "epcis:disposition",
+      "cbv:Disp-active"
+    )
+
     record_triple(attester, private_key, "agent:packer", "prov:actedOnBehalfOf", "agent:receiver")
 
     graph = DashboardData.graph()
     kinds = Map.new(graph.data.nodes, fn node -> {node.id, node.kind} end)
 
-    assert kinds["sgtin:0614141.107346.2017"] == "gs1"
-    assert kinds["sscc:0614141.0000000001"] == "gs1"
-    assert kinds["entity:lot-2017"] == "entity"
-    assert kinds["entity:case-0001"] == "entity"
+    assert kinds["https://id.gs1.org/01/08850001234025/21/CR-R-001"] == "gs1"
+    assert kinds["https://id.gs1.org/00/088500012340000018"] == "gs1"
     assert kinds["lgtin:0614141.012345.998877"] == "gs1"
     assert kinds["sgln:0614141.00001.0"] == "gs1"
     assert kinds["grai:0614141.00001.123"] == "gs1"
     assert kinds["giai:0614141.asset1"] == "gs1"
     assert kinds["gsin:0614141.000000001"] == "gs1"
     assert kinds["agent:packer"] == "agent"
-    assert kinds["urn:epcglobal:cbv:bizstep:commissioning"] == "resource"
+    assert kinds["cbv:BizStep-commissioning"] == "resource"
 
     predicates = Enum.map(graph.data.edges, & &1.predicate)
-    assert "cbv:bizStep" in predicates
+    assert "epcis:bizStep" in predicates
+    assert "epcis:disposition" in predicates
   end
 
   defp record_triple(attester, private_key, subject, predicate, object) do

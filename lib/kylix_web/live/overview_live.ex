@@ -99,12 +99,12 @@ defmodule KylixWeb.OverviewLive do
     <div class="panel demo-panel">
       <h2>Demo graphs</h2>
       <p>
-        Fig1 is a fifteen-fact PROV-O pipeline. The GS1 EPCIS/CBV sample records commissioning, packing, shipping, and receiving for a serialized item and case.
+        Fig1 is a fifteen-fact PROV-O pipeline. The GS1 sample uses the EPCIS/CBV mapping: event ids, <code>epcis:bizStep</code>, <code>epcis:disposition</code>, and Digital Link identifiers.
       </p>
       <ul class="chip-list">
         <li>PROV-O: <code>prov:wasGeneratedBy</code>, <code>prov:used</code>, <code>prov:wasDerivedFrom</code></li>
-        <li>GS1: <code>sgtin:</code>, <code>sscc:</code></li>
-        <li>CBV: <code>cbv:bizStep</code>, <code>cbv:disp</code></li>
+        <li>EPCIS: <code>epcis:bizStep</code>, <code>epcis:disposition</code>, <code>epcis:epcList</code></li>
+        <li>CBV: <code>cbv:BizStep-shipping</code>, <code>cbv:Disp-retail_sold</code></li>
       </ul>
     </div>
     """

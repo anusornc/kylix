@@ -155,8 +155,8 @@ defmodule KylixWeb.DashboardLiveTest do
   test "query console example buttons fill the question", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/console")
 
-    html = view |> element("button", "GS1 CBV bizStep") |> render_click()
-    assert html =~ "cbv:bizStep"
+    html = view |> element("button", "EPCIS bizStep") |> render_click()
+    assert html =~ "epcis:bizStep"
   end
 
   test "roster form reports an unknown voucher", %{conn: conn} do
@@ -184,18 +184,18 @@ defmodule KylixWeb.DashboardLiveTest do
 
     signature =
       Attester.signature(
-        "activity:ship-case",
-        "cbv:bizStep",
-        "urn:epcglobal:cbv:bizstep:shipping",
+        "https://example.org/kylix/demo/evt/03-ship",
+        "epcis:bizStep",
+        "cbv:BizStep-shipping",
         attester,
         private_key
       )
 
     assert {:ok, _tx_id} =
              Kylix.add_transaction(
-               "activity:ship-case",
-               "cbv:bizStep",
-               "urn:epcglobal:cbv:bizstep:shipping",
+               "https://example.org/kylix/demo/evt/03-ship",
+               "epcis:bizStep",
+               "cbv:BizStep-shipping",
                attester,
                signature
              )
