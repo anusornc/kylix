@@ -132,10 +132,10 @@ defmodule Kylix.BlockchainServer do
   end
 
   defp validate_not_duplicate(s, p, o) do
-    if check_duplicate_direct(s, p, o) do
-      {:error, :duplicate_transaction}
-    else
-      :ok
+    case check_duplicate_direct(s, p, o) do
+      {:ok, true} -> {:error, :duplicate_transaction}
+      {:ok, false} -> :ok
+      {:error, reason} -> {:error, reason}
     end
   end
 
@@ -191,10 +191,17 @@ defmodule Kylix.BlockchainServer do
   # Check for duplicate transactions
   defp check_duplicate_direct(s, p, o) do
     case Kylix.Storage.query({s, p, o}) do
-      {:ok, []} -> false
-      {:ok, _results} -> true
-      # Assume no duplicates on error
-      {:error, _reason} -> false
+      {:ok, []} ->
+        Logger.debug("Duplicate check matched 0 nodes")
+        {:ok, false}
+
+      {:ok, results} ->
+        Logger.debug("Duplicate check matched #{length(results)} nodes")
+        {:ok, true}
+
+      {:error, reason} ->
+        Logger.debug("Duplicate check failed: #{inspect(reason)}")
+        {:error, reason}
     end
   end
 
@@ -207,15 +214,19 @@ defmodule Kylix.BlockchainServer do
 
   # Enhancement: Add validation for RDF structure
   defp validate_rdf_triple(s, p, o) do
-    # Basic validation that all components exist and are strings
-    valid_subject = is_binary(s) && String.length(s) > 0
-    valid_predicate = is_binary(p) && String.length(p) > 0
-    valid_object = is_binary(o) && String.length(o) > 0
+    # Check type and byte size before any grapheme traversal.
+    with :ok <- validate_rdf_term(s, :invalid_subject),
+         :ok <- validate_rdf_term(p, :invalid_predicate),
+         :ok <- validate_rdf_term(o, :invalid_object) do
+      validate_transaction_size(s, p, o)
+    end
+  end
 
+  defp validate_rdf_term(term, error) do
     cond do
-      !valid_subject -> {:error, :invalid_subject}
-      !valid_predicate -> {:error, :invalid_predicate}
-      !valid_object -> {:error, :invalid_object}
+      not is_binary(term) -> {:error, error}
+      byte_size(term) == 0 -> {:error, error}
+      byte_size(term) > 1_000_000 -> {:error, :data_too_large}
       true -> :ok
     end
   end

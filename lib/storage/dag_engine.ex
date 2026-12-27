@@ -1,13 +1,17 @@
 defmodule Kylix.Storage.DAGEngine do
   @moduledoc false
 
-  # GenServer สำหรับจัดการกราฟแบบ DAG (Directed Acyclic Graph)
+  # GenServer for DAG (Directed Acyclic Graph) storage.
+  # Writes stay serialized through the GenServer. Reads go directly to ETS.
   use GenServer
+  require Logger
 
-  # ชื่อตารางสำหรับเก็บโหนด
   @table :dag_nodes
+  @subject_index :subject_index
+  @predicate_index :predicate_index
+  @object_index :object_index
+  @ets_opts [:named_table, :protected, read_concurrency: true]
 
-  # เริ่มต้น GenServer สำหรับ DAG Engine
   @spec start_link(keyword()) :: {:ok, pid()} | {:error, term()}
   def start_link(_opts \\ []) do
     GenServer.start_link(__MODULE__, [], name: __MODULE__)
@@ -15,60 +19,46 @@ defmodule Kylix.Storage.DAGEngine do
 
   def store(data), do: GenServer.call(__MODULE__, {:store, data})
 
-  def query(pattern), do: GenServer.call(__MODULE__, {:query, pattern})
+  def query(pattern) do
+    {s, p, o} = pattern
+
+    Logger.debug("Querying with pattern {#{inspect(s)}, #{inspect(p)}, #{inspect(o)}}")
+
+    matches =
+      s
+      |> lookup_candidates(p, o)
+      |> Enum.filter(fn {_node_id, data} -> pattern_match?(data, s, p, o) end)
+
+    results = Enum.map(matches, fn {node_id, data} -> {node_id, data, []} end)
+    Logger.debug("Query matched #{length(results)} nodes")
+    {:ok, results}
+  end
 
   @impl true
   def init(_args) do
-    # สร้างตาราง ets สำหรับโหนด
-    :ets.new(@table, [:set, :named_table, :protected])
+    :ets.new(@table, [:set | @ets_opts])
+    # duplicate_bag keeps insert O(1); bag scans existing objects for the key.
+    :ets.new(@subject_index, [:duplicate_bag | @ets_opts])
+    :ets.new(@predicate_index, [:duplicate_bag | @ets_opts])
+    :ets.new(@object_index, [:duplicate_bag | @ets_opts])
 
-    # Add indexes for common query patterns
-    :ets.new(:subject_index, [:bag, :named_table, :protected])
-    :ets.new(:predicate_index, [:bag, :named_table, :protected])
-    :ets.new(:object_index, [:bag, :named_table, :protected])
-
-    {:ok, %{}}
+    {:ok, %{next_id: 1}}
   end
 
   @impl true
   def handle_call({:store, data}, _from, state) do
     if is_map(data) do
-      keys = :ets.tab2list(@table) |> Enum.map(&elem(&1, 0))
-      id = Kylix.Storage.unused_id(keys)
-
-      if :ets.member(@table, id) do
-        {:reply, {:error, :id_collision}, state}
-      else
-        insert_node(id, data)
-        {:reply, {:ok, id}, state}
-      end
+      id = Integer.to_string(state.next_id)
+      insert_node(id, data)
+      {:reply, {:ok, id}, %{state | next_id: state.next_id + 1}}
     else
       {:reply, {:error, :invalid_data}, state}
     end
   end
 
-  @impl true
-  def handle_call({:query, pattern}, _from, state) do
-    require Logger
-
-    {s, p, o} = pattern
-
-    Logger.info("Querying with pattern {#{inspect(s)}, #{inspect(p)}, #{inspect(o)}}")
-
-    matched_nodes = lookup_candidates(s, p, o)
-    Logger.info("All matched nodes: #{inspect(matched_nodes)}")
-
-    matches = Enum.filter(matched_nodes, fn {_node_id, data} -> pattern_match?(data, s, p, o) end)
-    Logger.info("Matched nodes: #{inspect(matches)}")
-
-    results = Enum.map(matches, fn {node_id, data} -> {node_id, data, []} end)
-    Logger.info("Query results: #{inspect(results)}")
-    {:reply, {:ok, results}, state}
-  end
-
-  defp lookup_candidates(s, _p, _o) when s != nil, do: lookup_index(:subject_index, s)
-  defp lookup_candidates(_s, _p, o) when o != nil, do: lookup_index(:object_index, o)
-  defp lookup_candidates(_s, p, _o) when p != nil, do: lookup_index(:predicate_index, p)
+  defp lookup_candidates(s, _p, _o) when s != nil, do: lookup_index(@subject_index, s)
+  defp lookup_candidates(_s, _p, o) when o != nil, do: lookup_index(@object_index, o)
+  defp lookup_candidates(_s, p, _o) when p != nil, do: lookup_index(@predicate_index, p)
   defp lookup_candidates(_s, _p, _o), do: :ets.tab2list(@table)
 
   defp lookup_index(index, key) do
@@ -94,24 +84,24 @@ defmodule Kylix.Storage.DAGEngine do
     :ets.insert(@table, {node_id, data})
 
     if Map.has_key?(data, :subject) do
-      :ets.insert(:subject_index, {data.subject, node_id})
+      :ets.insert(@subject_index, {data.subject, node_id})
     end
 
     if Map.has_key?(data, :predicate) do
-      :ets.insert(:predicate_index, {data.predicate, node_id})
+      :ets.insert(@predicate_index, {data.predicate, node_id})
     end
 
     if Map.has_key?(data, :object) do
-      :ets.insert(:object_index, {data.object, node_id})
+      :ets.insert(@object_index, {data.object, node_id})
     end
   end
 
   @impl true
   def terminate(_reason, _state) do
     :ets.delete(@table)
-    :ets.delete(:subject_index)
-    :ets.delete(:predicate_index)
-    :ets.delete(:object_index)
+    :ets.delete(@subject_index)
+    :ets.delete(@predicate_index)
+    :ets.delete(@object_index)
     :ok
   end
 end

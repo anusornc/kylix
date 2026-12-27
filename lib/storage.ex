@@ -13,16 +13,5 @@ defmodule Kylix.Storage do
   def store(data), do: adapter_module().store(data)
 
   @doc false
-  def unused_id(keys) do
-    set = MapSet.new(keys)
-
-    Stream.iterate(1, &(&1 + 1))
-    |> Enum.find_value(fn n ->
-      id = Integer.to_string(n)
-      if MapSet.member?(set, id), do: nil, else: id
-    end)
-  end
-
-  @doc false
   def query(pattern), do: adapter_module().query(pattern)
 end
